@@ -7,3 +7,5 @@
 !image.auto.tfvars
 
 .profiles/
+
+node_modules/

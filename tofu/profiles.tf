@@ -40,17 +40,17 @@ resource "terraform_data" "profile" {
 
   triggers_replace = {
     profile    = sha256(jsonencode(merge(each.value, { formatter = local.profile_formatter })))
-    script     = filesha256("${path.module}/sync-profile.mjs")
+    script     = filesha256("${path.module}/../scripts/sync-profile.mjs")
     connection = nonsensitive(sha256(jsonencode([var.aiostreams_auth, file(var.newznab_config_path)])))
   }
 
   provisioner "local-exec" {
-    command     = "node sync-profile.mjs ${each.key}"
-    working_dir = path.module
+    command     = "node scripts/sync-profile.mjs ${each.key}"
+    working_dir = "${path.module}/.."
     environment = {
       PROFILE_SETTINGS = jsonencode(merge(each.value, { formatter = local.profile_formatter }))
       AIOSTREAMS_AUTH  = var.aiostreams_auth
-      NEWZNAB_CONFIG   = var.newznab_config_path
+      NEWZNAB_CONFIG   = abspath(var.newznab_config_path)
       BASE_URL         = scaleway_container.aiostreams.environment_variables.BASE_URL
     }
   }

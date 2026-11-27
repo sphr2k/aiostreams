@@ -3,19 +3,13 @@ repos:
     hooks:
       - id: tofu-fmt
         name: Check OpenTofu formatting
-        entry: tofu fmt -check
+        entry: bun run tofu fmt -check
         language: system
         pass_filenames: false
         files: '\.(tf|tfvars)$'
-      - id: node-syntax
-        name: Check Node script syntax
-        entry: sh -c 'for file do node --check "$file" || exit; done' --
-        language: system
-        files: '\.mjs$'
-        require_serial: true
-      - id: wrapper-syntax
-        name: Check wrapper shell syntax
-        entry: sh -n start.sh
+      - id: vite-plus-check
+        name: Check MJS lint and formatting
+        entry: bun run check
         language: system
         pass_filenames: false
-        files: '^start\.sh$'
+        files: '(\.mjs$|^package\.json$|^bun\.lock$)'

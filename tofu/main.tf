@@ -8,10 +8,6 @@ terraform {
   }
 }
 
-provider "scaleway" {
-  region = "nl-ams"
-}
-
 variable "project_id" {
   type = string
 }
@@ -101,9 +97,9 @@ resource "scaleway_container" "aiostreams" {
   memory_limit_bytes             = 1000000000
   min_scale                      = var.min_scale
   max_scale                      = 1
-  timeout                        = 60
+  timeout                        = 180
   protocol                       = "http1"
-  http_option                    = "redirected"
+  https_connections_only         = true
   enable_default_public_endpoint = true
 
   environment_variables = {
