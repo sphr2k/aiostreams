@@ -34,7 +34,7 @@ resource "scaleway_registry_namespace" "overlay" {
   name       = "aiostreams-overlay"
   project_id = var.project_id
   region     = "nl-ams"
-  is_public  = false
+  is_public  = true
 }
 
 resource "scaleway_iam_application" "storage" {

@@ -1,6 +1,6 @@
 # AIOStreams on Scaleway
 
-OpenTofu manages the existing Serverless Container, a private OCI registry and the
+OpenTofu manages the existing Serverless Container, a public OCI registry and the
 Object Storage bucket in Amsterdam. The overlay uses the pinned AIOStreams image
 and starts it through Litestream. No AIOStreams application files are patched.
 
