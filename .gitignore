@@ -1,0 +1,9 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+!deployment.auto.tfvars
+!image.auto.tfvars
+
+.profiles/

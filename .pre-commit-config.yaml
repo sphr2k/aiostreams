@@ -1,0 +1,21 @@
+repos:
+  - repo: local
+    hooks:
+      - id: tofu-fmt
+        name: Check OpenTofu formatting
+        entry: tofu fmt -check
+        language: system
+        pass_filenames: false
+        files: '\.(tf|tfvars)$'
+      - id: node-syntax
+        name: Check Node script syntax
+        entry: sh -c 'for file do node --check "$file" || exit; done' --
+        language: system
+        files: '\.mjs$'
+        require_serial: true
+      - id: wrapper-syntax
+        name: Check wrapper shell syntax
+        entry: sh -n start.sh
+        language: system
+        pass_filenames: false
+        files: '^start\.sh$'
