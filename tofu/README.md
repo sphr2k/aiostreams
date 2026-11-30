@@ -112,13 +112,13 @@ by an environment variable or marked as requiring a restart. AIOStreams masks
 secrets on read, so refresh checks their presence. The supplied values are
 sensitive in OpenTofu and stored in the private R2 state.
 
-Pass the Cloudflare client as `TF_VAR_aiostreams_oidc` through Doppler. Supply
-`issuer`, `client_id`, `client_secret`, and `username_claim`. The claim must
-match the existing AIOStreams usernames. The provider logs in using
-`AIOSTREAMS_AUTH`. Set `AIOSTREAMS_ADMIN_USERNAME` to choose an administrator
-if the first entry is not an admin. Local login stays enabled for provider access.
-OpenTofu sets up the OIDC settings before enabling login. These changes do not
-use Flux spec update quota.
+OpenTofu creates a Cloudflare Access OIDC client with PKCE and restricts it to
+the Jan Access group and the configured email address. AIOStreams uses that
+email as the SSO username and explicitly grants it admin access. The provider
+uses the existing local login from `AIOSTREAMS_AUTH`. Set
+`AIOSTREAMS_ADMIN_USERNAME` to select an administrator if the first entry
+lacks that role. OpenTofu sets the connection and permissions before enabling
+OIDC. These changes do not use Flux spec update quota.
 
 For the existing TMDB key, first import env values into the AIOStreams
 database through its dashboard and verify that `metadata.tmdb.apiKey` was
