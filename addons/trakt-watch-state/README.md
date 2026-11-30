@@ -102,7 +102,7 @@ The complete watched snapshot includes an optional `watchedAt` map, keyed by IDs
 from `watched.movies` and `watched.episodes`, with Unix milliseconds from Trakt.
 The snapshot version changes when a date changes. A failed page aborts the pull
 so AIOStreams retains its last successful snapshot. The production AIOStreams
-image applies the compatibility patch in `addons/aiostreams-watch-dates`.
+image applies the compatibility patch in `overlays/aiostreams`.
 Older consumers still receive the same watched ID lists.
 
 AIOStreams checks active profiles in the background at the configured

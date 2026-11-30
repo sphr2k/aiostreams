@@ -4,8 +4,10 @@
 the Cloudflare CNAMEs, and the AIOStreams profile presets. Both OpenTofu
 providers run as Go binaries.
 
+The mise tasks are TypeScript files under `.mise/tasks` and run with Bun.
+
 ```sh
-make -C providers build config
+mise run providers:build ::: providers:config
 doppler run -p aiostreams -c prd -- scripts/tofu-flux init
 doppler run -p aiostreams -c prd -- scripts/tofu-flux plan
 ```
@@ -105,6 +107,12 @@ For an adoption or verification run that must not send writes, export
 
 ## AIOStreams runtime settings
 
+The profile catalog declarations in [catalogs.tf](catalogs.tf) give the
+Cinemeta movie and series libraries distinct names and hide the two empty
+New catalogs. OpenTofu writes these overrides through the conditional
+AIOStreams profile API. The provider retries HTTP 429 within a bounded wait
+and keeps the original `If-Match` revision. A conflict requires a fresh plan.
+
 The `local/aiostreams` provider manages both profile presets and individual
 dashboard settings. `aiostreams_runtime_setting` uses AIOStreams' authenticated
 dashboard API. It verifies changes against the API and rejects settings locked
@@ -152,6 +160,9 @@ root. The native service, its protocol client, and the AIOStreams provider
 are maintained independently of generated files.
 
 ## Playback smoke test
+
+Run `mise run profiles` to print the production manifest URL and Jellyfin
+credentials for Jan and Menno.
 
 From the repository root, verify a profile manifest with:
 

@@ -18,16 +18,19 @@ jobs:
           cache-dependency-path: |
             providers/flux/go.sum
             providers/aiostreams/go.sum
-      - run: make -C providers test
+      - uses: jdx/mise-action@v5
+        with:
+          version: "2026.10.4"
+      - run: mise run providers:test
       - name: Build versioned mirror
         shell: bash
         run: |
           if [[ "$GITHUB_REF" == refs/tags/providers-v* ]]; then
-            version="$(sed -n 's/^VERSION := //p' providers/Makefile)"
+            version="$(mise exec -- printenv AIOSTREAMS_PROVIDER_VERSION)"
             test "$GITHUB_REF_NAME" = "providers-v$version"
           fi
           for platform in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
-            make -C providers build TARGET_OS="${platform%_*}" TARGET_ARCH="${platform#*_}"
+            TARGET_OS="${platform%_*}" TARGET_ARCH="${platform#*_}" mise run providers:build
           done
           tar -C providers/.mirror -czf "opentofu-provider-mirror.tar.gz" registry.opentofu.org
           sha256sum opentofu-provider-mirror.tar.gz > SHA256SUMS
@@ -38,7 +41,7 @@ jobs:
       - name: Validate OpenTofu and check the mirror lock
         shell: bash
         run: |
-          make -C providers config
+          mise run providers:config
           export TF_CLI_CONFIG_FILE="$PWD/providers/.mirror/tofu.rc"
           tofu -chdir=tofu fmt -check -recursive
           tofu -chdir=tofu init -backend=false -input=false -lockfile=readonly

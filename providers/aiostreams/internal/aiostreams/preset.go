@@ -157,9 +157,9 @@ func user(ctx context.Context, state presetState, config object, revision string
 	if config != nil {
 		req.Header.Set("If-Match", revision)
 	}
-	response, err := client.Do(req)
+	response, err := doProfileRequest(client, req)
 	if err != nil {
-		return nil, "", fmt.Errorf("profile API request failed")
+		return nil, "", err
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusPreconditionFailed {

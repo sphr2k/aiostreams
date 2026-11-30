@@ -4,11 +4,11 @@ terraform {
   required_providers {
     flux = {
       source  = "local/flux"
-      version = "0.5.5"
+      version = "0.5.7"
     }
     aiostreams = {
       source  = "local/aiostreams"
-      version = "0.5.5"
+      version = "0.5.7"
     }
     doppler = {
       source  = "DopplerHQ/doppler"

@@ -1,0 +1,5 @@
+[tools]
+bun = "1.4.3"
+
+[env]
+AIOSTREAMS_PROVIDER_VERSION = "0.5.7"
