@@ -1,3 +1,19 @@
+variable "aiostreams_runtime_usenet" {
+  description = "Enable after pre-seeding usenet.providers from the existing environment."
+  type        = bool
+  default     = true
+}
+
+resource "aiostreams_runtime_setting" "usenet_providers" {
+  count = var.aiostreams_runtime_usenet ? 1 : 0
+
+  base_url   = local.app_origin
+  key        = "usenet.providers"
+  value_json = jsonencode(local.usenet_providers)
+
+  depends_on = [flux_service.stream]
+}
+
 variable "aiostreams_runtime_tmdb_api_key" {
   description = "Set after the existing TMDB key has been imported into AIOStreams. Moves TMDB management from Flux to the dashboard API."
   type        = string

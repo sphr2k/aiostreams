@@ -120,13 +120,29 @@ uses the existing local login from `AIOSTREAMS_AUTH`. Set
 lacks that role. OpenTofu sets the connection and permissions before enabling
 OIDC. These changes do not use Flux spec update quota.
 
-For the existing TMDB key, first import env values into the AIOStreams
-database through its dashboard and verify that `metadata.tmdb.apiKey` was
-copied. Then set `TF_VAR_aiostreams_runtime_tmdb_api_key` through Doppler.
-OpenTofu removes the env override in one Flux revision and manages subsequent
-key changes through the dashboard API. Enable this migration only after
-verifying the import. The current Usenet configuration still uses
-`USENET_PROVIDERS`. Usenet providers have a dedicated dashboard API.
+TMDB and Eweka were copied from the running environment into the AIOStreams
+database before removing the env overrides. The launcher passes the existing
+Doppler TMDB key to the runtime setting. The provider uses the dedicated Usenet
+API for `usenet.providers` and verifies whether its masked passwords are set.
+
+## Admin sidecar
+
+The sidecar runs inside the Caddy container and serves the proxied ingress
+`aio-admin.janw.eu`. This preserves the Flux component count and resource
+allocations. The provider applies only within the configured update budget.
+
+The sidecar validates Cloudflare's signed token against the Access issuer and
+application audience, then forwards the settings and Usenet configuration
+routes to AIOStreams with an internal admin session. OpenTofu uses
+`AIOSTREAMS_ADMIN_ORIGIN`, `AIOSTREAMS_CF_ACCESS_CLIENT_ID` and
+`AIOSTREAMS_CF_ACCESS_CLIENT_SECRET` from Doppler. Their source is the
+sensitive `aiostreams_admin_service_credentials` output.
+The ingress image blocks the password endpoint at the public and direct Flux
+ingress. The sidecar's internal password login still depends on
+`oidc.allowLocalLogin`. The Flux spec uses `aio-admin-ingress-v1` as the
+rolling ingress image tag. Keep immutable release tags and verify the
+running digest after moving it. The [TODO](../TODO.md) tracks the move to a
+dedicated container.
 
 ## Generated Flux API
 

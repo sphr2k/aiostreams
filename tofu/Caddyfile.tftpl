@@ -4,3 +4,8 @@
 :${trakt_proxy_port} {
  reverse_proxy fluxtrakt_${app_name}:${trakt_port}
 }
+%{ if admin_enabled ~}
+:${admin_proxy_port} {
+ reverse_proxy 127.0.0.1:8790
+}
+%{ endif ~}

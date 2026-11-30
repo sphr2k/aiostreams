@@ -48,8 +48,9 @@ func (runtimeSetting) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 }
 
 type dashboardSession struct {
-	base *url.URL
-	http *http.Client
+	base                     *url.URL
+	http                     *http.Client
+	serviceID, serviceSecret string
 }
 
 var dashboardSessions = struct {
@@ -66,6 +67,17 @@ var dashboardSessions = struct {
 var dashboardWrites sync.Mutex
 
 func dashboardLogin(ctx context.Context, origin string) (dashboardSession, error) {
+	if adminOrigin := os.Getenv("AIOSTREAMS_ADMIN_ORIGIN"); adminOrigin != "" {
+		base, err := parseOrigin(adminOrigin)
+		if err != nil {
+			return dashboardSession{}, err
+		}
+		id, secret := os.Getenv("AIOSTREAMS_CF_ACCESS_CLIENT_ID"), os.Getenv("AIOSTREAMS_CF_ACCESS_CLIENT_SECRET")
+		if id == "" || secret == "" {
+			return dashboardSession{}, fmt.Errorf("AIOStreams Access service credentials are missing")
+		}
+		return dashboardSession{base: base, http: client, serviceID: id, serviceSecret: secret}, nil
+	}
 	base, err := parseOrigin(origin)
 	if err != nil {
 		return dashboardSession{}, err
@@ -123,6 +135,10 @@ func (s dashboardSession) request(ctx context.Context, method, path string, body
 	}
 	req.Header.Set("Origin", s.base.Scheme+"://"+s.base.Host)
 	req.Header.Set("Content-Type", "application/json")
+	if s.serviceID != "" {
+		req.Header.Set("CF-Access-Client-Id", s.serviceID)
+		req.Header.Set("CF-Access-Client-Secret", s.serviceSecret)
+	}
 	res, err := s.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("dashboard request failed")
@@ -143,9 +159,11 @@ func (s dashboardSession) request(ctx context.Context, method, path string, body
 }
 
 const dashboardSettingsPath = "/api/v1/dashboard/settings"
+const usenetProvidersPath = "/api/v1/dashboard/usenet/providers"
+const usenetProvidersKey = "usenet.providers"
 
 func (s dashboardSession) setting(ctx context.Context, key string) (settingMetadata, error) {
-	var data struct{ Keys []settingMetadata }
+	var data struct{ Keys, Managed []settingMetadata }
 	if err := s.request(ctx, http.MethodGet, dashboardSettingsPath, nil, &data); err != nil {
 		return settingMetadata{}, err
 	}
@@ -154,10 +172,41 @@ func (s dashboardSession) setting(ctx context.Context, key string) (settingMetad
 			return entry, nil
 		}
 	}
+	if key == usenetProvidersKey {
+		for _, entry := range data.Managed {
+			if entry.Key != key {
+				continue
+			}
+			var providers struct{ Providers json.RawMessage }
+			if err := s.request(ctx, http.MethodGet, usenetProvidersPath, nil, &providers); err != nil {
+				return settingMetadata{}, err
+			}
+			entry.Value = providers.Providers
+			return entry, nil
+		}
+	}
 	return settingMetadata{}, fmt.Errorf("unknown or separately managed dashboard setting %q", key)
 }
 
 func settingMatches(setting settingMetadata, want json.RawMessage) bool {
+	if setting.Key == usenetProvidersKey {
+		var actual, desired []object
+		if json.Unmarshal(setting.Value, &actual) != nil || json.Unmarshal(want, &desired) != nil || len(actual) != len(desired) {
+			return false
+		}
+		for i, item := range desired {
+			if password, ok := item["password"].(string); ok {
+				if (password != "") != (actual[i]["hasPassword"] == true) {
+					return false
+				}
+				delete(item, "password")
+			}
+			if !contains(actual[i], item) {
+				return false
+			}
+		}
+		return true
+	}
 	if setting.Secret {
 		return setting.SecretSet
 	}
@@ -186,6 +235,11 @@ func (runtimeSetting) Read(ctx context.Context, req resource.ReadRequest, resp *
 		return
 	}
 	if !current.Secret && !settingMatches(current, json.RawMessage(state.Value.ValueString())) {
+		if current.Key == usenetProvidersKey {
+			// The settings API does not return provider passwords.
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		state.Value = types.StringValue(string(current.Value))
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
@@ -213,11 +267,21 @@ func applyRuntimeSetting(ctx context.Context, state runtimeSettingState) error {
 	if current.RequiresRestart {
 		return fmt.Errorf("%s requires restart and cannot be managed as a live setting", key)
 	}
-	if !current.Secret && current.Source != "default" && settingMatches(current, value) {
+	if !current.Secret && key != usenetProvidersKey && current.Source != "default" && settingMatches(current, value) {
 		return nil
 	}
 	if os.Getenv("AIOSTREAMS_READ_ONLY") == "1" {
 		return fmt.Errorf("setting differs in read-only mode")
+	}
+	if key == usenetProvidersKey {
+		var result struct{ Providers json.RawMessage }
+		if err := session.request(ctx, http.MethodPut, usenetProvidersPath, object{"providers": value}, &result); err != nil {
+			return err
+		}
+		if !settingMatches(settingMetadata{Key: key, Value: result.Providers}, value) {
+			return fmt.Errorf("dashboard did not persist %s", key)
+		}
+		return nil
 	}
 	var result struct {
 		Updated         []string

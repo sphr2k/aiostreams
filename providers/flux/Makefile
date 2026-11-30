@@ -1,4 +1,4 @@
-VERSION := 0.5.2
+VERSION := 0.5.4
 MIRROR ?= $(CURDIR)/.mirror
 TARGET_OS ?= $(shell go env GOOS)
 TARGET_ARCH ?= $(shell go env GOARCH)

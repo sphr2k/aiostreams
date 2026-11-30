@@ -4,11 +4,11 @@ terraform {
   required_providers {
     flux = {
       source  = "local/flux"
-      version = "0.5.2"
+      version = "0.5.4"
     }
     aiostreams = {
       source  = "local/aiostreams"
-      version = "0.5.2"
+      version = "0.5.4"
     }
     doppler = {
       source  = "DopplerHQ/doppler"
@@ -42,7 +42,19 @@ data "doppler_secrets" "eweka" {
 }
 
 locals {
-  eweka      = jsondecode(data.doppler_secrets.eweka.map.EWEKA_CREDENTIALS_JSON)
+  eweka = jsondecode(data.doppler_secrets.eweka.map.EWEKA_CREDENTIALS_JSON)
+  usenet_providers = [{
+    id             = "eweka"
+    name           = "Eweka"
+    host           = "news.eweka.nl"
+    port           = 563
+    tls            = true
+    maxConnections = 8
+    priority       = 0
+    enabled        = true
+    username       = local.eweka.username
+    password       = local.eweka.password
+  }]
   app_name   = "aiostreams14"
   app_port   = 3000
   trakt_port = 8787
@@ -81,19 +93,8 @@ resource "flux_service" "stream" {
         }, nonsensitive(var.aiostreams_runtime_tmdb_api_key != null) ? {} : {
         TMDB_API_KEY = "TMDB_API_KEY"
       })
-      secret_values = {
-        USENET_PROVIDERS = jsonencode([{
-          id             = "eweka"
-          name           = "Eweka"
-          host           = "news.eweka.nl"
-          port           = 563
-          tls            = true
-          maxConnections = 8
-          priority       = 0
-          enabled        = true
-          username       = local.eweka.username
-          password       = local.eweka.password
-        }])
+      secret_values = var.aiostreams_runtime_usenet ? {} : {
+        USENET_PROVIDERS = jsonencode(local.usenet_providers)
       }
     },
     {
@@ -114,25 +115,32 @@ resource "flux_service" "stream" {
     {
       name        = "caddy"
       description = "HTTP ingress proxy"
-      image       = "caddy:2-alpine"
+      image       = var.aiostreams_admin_sidecar_enabled ? "janwer/aiostreams-kyun-spike:aio-admin-ingress-v1" : "caddy:2-alpine"
       cpu         = 0.1
       memory_mb   = 200
       disk_gb     = 1
       data_path   = "/data"
-      ports       = [local.ingress.app, local.ingress.trakt]
-      command = [
+      ports       = concat([local.ingress.app, local.ingress.trakt], var.aiostreams_admin_sidecar_enabled ? [local.admin_ingress] : [])
+      command = var.aiostreams_admin_sidecar_enabled ? ["node", "/app/supervise.mjs"] : [
         "sh", "-ec",
         "printf \"%b\" \"$CADDY_CONFIG\" >/tmp/Caddyfile; exec caddy run --config /tmp/Caddyfile --adapter caddyfile"
       ]
-      environment = {
+      environment = merge({
         CADDY_CONFIG = replace(templatefile("${path.module}/Caddyfile.tftpl", {
+          admin_enabled    = var.aiostreams_admin_sidecar_enabled
+          admin_proxy_port = local.admin_ingress.container_port
           app_name         = local.app_name
           app_port         = local.app_port
           trakt_port       = local.trakt_port
           app_proxy_port   = local.ingress.app.container_port
           trakt_proxy_port = local.ingress.trakt.container_port
         }), "\n", "\\n")
-      }
+        }, var.aiostreams_admin_sidecar_enabled ? {
+        AIO_ORIGIN         = "http://fluxaio_${local.app_name}:${local.app_port}"
+        CF_ACCESS_ISSUER   = "https://janw.cloudflareaccess.com"
+        CF_ACCESS_AUDIENCE = cloudflare_zero_trust_access_application.aiostreams_admin[0].aud
+      } : {})
+      secrets = var.aiostreams_admin_sidecar_enabled ? { AIOSTREAMS_AUTH = "AIOSTREAMS_AUTH" } : {}
     }
   ]
 
