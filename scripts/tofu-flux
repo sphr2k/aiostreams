@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+: "${AIOSTREAMS_TOFU_R2_CREDENTIALS:?Run with doppler run -p aiostreams -c prd}"
+export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AIOSTREAMS_DATABASE_URI TF_CLI_CONFIG_FILE
+AWS_ACCESS_KEY_ID=$(printf '%s' "$AIOSTREAMS_TOFU_R2_CREDENTIALS" | jq -er '.accessKeyId | select(length > 0)')
+AWS_SECRET_ACCESS_KEY=$(printf '%s' "$AIOSTREAMS_TOFU_R2_CREDENTIALS" | jq -er '.secretAccessKey | select(length > 0)')
+unset AWS_SESSION_TOKEN
+case "${DATABASE_URI:-}" in
+  "") ;;
+  https://*.turso.io) AIOSTREAMS_DATABASE_URI="libsql://${DATABASE_URI#*://}/" ;;
+  https://*.turso.io/*|libsql://*.turso.io|libsql://*.turso.io/*)
+    AIOSTREAMS_DATABASE_URI="libsql://${DATABASE_URI#*://}" ;;
+  *) printf 'Expected a Turso database URL\n' >&2; exit 1 ;;
+esac
+if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] && [ "$(uname)" = Darwin ]; then
+  cf auth whoami >/dev/null
+  CLOUDFLARE_API_TOKEN=$(jq -er '.oauth_token' "$HOME/Library/Preferences/cloudflare/config/default.json")
+  export CLOUDFLARE_API_TOKEN
+fi
+export DOPPLER_TOKEN="${AIOSTREAMS_TOFU_DOPPLER_TOKEN:?Missing the scoped OpenTofu Doppler token}"
+TF_CLI_CONFIG_FILE="$repo/providers/flux/.mirror/tofu.rc"
+exec tofu -chdir="$repo/tofu" "$@"

@@ -1,0 +1,49 @@
+--- pull.js
++++ pull.js
+@@ -41,6 +41,7 @@
+ });
+ const StateWatchedSchema = z.looseObject({
+     movies: z.array(z.string()).optional(),
++    watchedAt: z.record(z.string(), z.number().int().positive().catch(0)).optional(),
+     episodes: z.array(z.string()).optional(),
+     counts: z.record(z.string(), z.unknown()).optional(),
+     nextUp: z.array(StateNextUpSchema).optional(),
+@@ -426,27 +427,26 @@
+             return;
+         }
+         const showAt = watchedAt.get(identity.baseId) ?? 0;
+-        /* Imported as played, or mid rewatch: marking it seen is enough. */
+-        if (existing?.played &&
+-            (existing.positionMs > 0 ||
+-                (existing.origin === 'import' && existing.sinkId === sink.id))) {
+-            listed.push(key);
+-            return;
+-        }
+-        if (!mayImport(existing, now, now)) {
+-            skipped++;
++        const playbackAt = atMs(watched.watchedAt?.[identity.videoId], 0);
++        const sameImport = existing?.played && existing.origin === 'import' &&
++            existing.sinkId === sink.id;
++        const dateChanged = playbackAt > 0 && existing?.lastPlayedAt !== playbackAt;
++        if ((sameImport && !dateChanged) ||
++            (existing?.played && existing.positionMs > 0 && !sameImport) ||
++            (!sameImport && !mayImport(existing, playbackAt || now, now))) {
+             if (existing)
+                 listed.push(key);
++            skipped++;
+             return;
+         }
+         rows.push({
+             identity,
+             values: WatchStateRepository.importValues(scope, identity, {
+-                positionMs: 0,
++                positionMs: sameImport ? existing.positionMs : 0,
+                 durationMs: existing?.durationMs ?? 0,
+                 played: true,
+-                lastPlayedAt: existing?.lastPlayedAt ?? null,
+-                sortAt: Math.max(existing?.sortAt ?? 0, showAt),
++                lastPlayedAt: playbackAt || existing?.lastPlayedAt || null,
++                sortAt: playbackAt || Math.max(existing?.sortAt ?? 0, showAt),
+                 externalAt: now,
+                 sinkId: sink.id,
+                 now,

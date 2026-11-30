@@ -3,13 +3,13 @@ repos:
     hooks:
       - id: tofu-fmt
         name: Check OpenTofu formatting
-        entry: bun run tofu fmt -check
+        entry: tofu -chdir=tofu fmt -check -recursive
         language: system
         pass_filenames: false
         files: '\.(tf|tfvars)$'
-      - id: vite-plus-check
-        name: Check MJS lint and formatting
-        entry: bun run check
+      - id: go-tests
+        name: Test OpenTofu providers
+        entry: make -C providers/flux test
         language: system
         pass_filenames: false
-        files: '(\.mjs$|^package\.json$|^bun\.lock$)'
+        files: '^providers/flux/'

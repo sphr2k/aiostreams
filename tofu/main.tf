@@ -1,130 +1,189 @@
 terraform {
-  required_version = ">= 1.11"
+  required_version = ">= 1.10.0"
+
   required_providers {
-    scaleway = {
-      source  = "scaleway/scaleway"
-      version = "~> 2.0"
+    flux = {
+      source  = "local/flux"
+      version = "0.5.2"
+    }
+    aiostreams = {
+      source  = "local/aiostreams"
+      version = "0.5.2"
+    }
+    doppler = {
+      source  = "DopplerHQ/doppler"
+      version = "1.23.2"
+    }
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "5.29.0"
     }
   }
 }
 
-variable "project_id" {
-  type = string
+variable "flux_update_budget_usd" {
+  description = "Optional cap for a paid Flux in-place update. Omit for free updates only."
+  type        = number
+  default     = null
 }
 
-variable "bucket_name" {
-  type = string
+provider "flux" {
+  # ArcaneOS presents a self-signed node certificate on API port + 1.
+  node_tls_fingerprints = {
+    "80.208.17.24:16158" = "57EABFBCB3B3CF9487F022B339BB8ED820424A031204ED46C77CB7FE223CDFB3"
+  }
+  journal_bucket   = "aiostreams-tofu-state"
+  journal_endpoint = "https://456d2dfa5fb8925920dcfc42d77b3604.r2.cloudflarestorage.com"
 }
 
-resource "scaleway_object_bucket" "state" {
-  name       = var.bucket_name
-  project_id = var.project_id
-  region     = "nl-ams"
+data "doppler_secrets" "eweka" {
+  project = "aiostreams"
+  config  = "tofu"
+}
+
+locals {
+  eweka      = jsondecode(data.doppler_secrets.eweka.map.EWEKA_CREDENTIALS_JSON)
+  app_name   = "aiostreams14"
+  app_port   = 3000
+  trakt_port = 8787
+  ingress = {
+    app   = { domain = "streams.janw.eu", public_port = 31301, container_port = 8080 }
+    trakt = { domain = "trakt.streams.janw.eu", public_port = 31302, container_port = 8788 }
+  }
+  app_origin   = "https://${local.ingress.app.domain}"
+  trakt_origin = "https://${local.ingress.trakt.domain}"
+}
+
+resource "flux_service" "stream" {
+  name                = local.app_name
+  description         = "AIOStreams and Trakt Watch State"
+  instances           = 1
+  initial_term_blocks = 40320
+  deletion_policy     = "retain"
+  update_budget_usd   = var.flux_update_budget_usd
+  regions             = ["acEU"]
+
+  containers = [
+    {
+      name        = "aio"
+      description = "AIOStreams server"
+      image       = "janwer/aiostreams-kyun-spike:aio-prod"
+      cpu         = 0.8
+      memory_mb   = 1600
+      disk_gb     = 8
+      data_path   = "/app/data"
+      environment = { BASE_URL = local.app_origin, PORT = tostring(local.app_port) }
+      secrets = merge({
+        DATABASE_URI     = "AIOSTREAMS_DATABASE_URI"
+        SECRET_KEY       = "SECRET_KEY"
+        TURSO_AUTH_TOKEN = "TURSO_AUTH_TOKEN"
+        AIOSTREAMS_AUTH  = "AIOSTREAMS_AUTH"
+        }, nonsensitive(var.aiostreams_runtime_tmdb_api_key != null) ? {} : {
+        TMDB_API_KEY = "TMDB_API_KEY"
+      })
+      secret_values = {
+        USENET_PROVIDERS = jsonencode([{
+          id             = "eweka"
+          name           = "Eweka"
+          host           = "news.eweka.nl"
+          port           = 563
+          tls            = true
+          maxConnections = 8
+          priority       = 0
+          enabled        = true
+          username       = local.eweka.username
+          password       = local.eweka.password
+        }])
+      }
+    },
+    {
+      name        = "trakt"
+      description = "Trakt watch-state tracker"
+      image       = "janwer/aiostreams-kyun-spike:trakt-prod"
+      cpu         = 0.1
+      memory_mb   = 200
+      disk_gb     = 1
+      data_path   = "/app/data"
+      environment = { TRAKT_REDIRECT_URI = "${local.trakt_origin}/oauth/callback", PORT = tostring(local.trakt_port) }
+      secrets = {
+        DATABASE_URI     = "DATABASE_URI"
+        TURSO_AUTH_TOKEN = "TURSO_AUTH_TOKEN"
+        TRAKT_CLIENT_ID  = "TRAKT_CLIENT_ID"
+      }
+    },
+    {
+      name        = "caddy"
+      description = "HTTP ingress proxy"
+      image       = "caddy:2-alpine"
+      cpu         = 0.1
+      memory_mb   = 200
+      disk_gb     = 1
+      data_path   = "/data"
+      ports       = [local.ingress.app, local.ingress.trakt]
+      command = [
+        "sh", "-ec",
+        "printf \"%b\" \"$CADDY_CONFIG\" >/tmp/Caddyfile; exec caddy run --config /tmp/Caddyfile --adapter caddyfile"
+      ]
+      environment = {
+        CADDY_CONFIG = replace(templatefile("${path.module}/Caddyfile.tftpl", {
+          app_name         = local.app_name
+          app_port         = local.app_port
+          trakt_port       = local.trakt_port
+          app_proxy_port   = local.ingress.app.container_port
+          trakt_proxy_port = local.ingress.trakt.container_port
+        }), "\n", "\\n")
+      }
+    }
+  ]
 
   lifecycle {
     prevent_destroy = true
   }
 }
 
-resource "scaleway_registry_namespace" "overlay" {
-  name       = "aiostreams-overlay"
-  project_id = var.project_id
-  region     = "nl-ams"
-  is_public  = true
-}
-
-resource "scaleway_iam_application" "storage" {
-  name = "aiostreams-overlay-storage"
-}
-
-resource "scaleway_iam_policy" "storage" {
-  name           = "aiostreams-overlay-storage"
-  application_id = scaleway_iam_application.storage.id
-
-  rule {
-    project_ids          = [var.project_id]
-    permission_set_names = ["ObjectStorageBucketsRead", "ObjectStorageObjectsRead", "ObjectStorageObjectsWrite", "ObjectStorageObjectsDelete"]
-  }
-}
-
-resource "scaleway_iam_api_key" "storage" {
-  application_id     = scaleway_iam_application.storage.id
-  default_project_id = var.project_id
-}
-
-output "registry_endpoint" {
-  value = scaleway_registry_namespace.overlay.endpoint
-}
-
-variable "image" {
-  type = string
-}
-
-variable "secret_key" {
-  type      = string
-  sensitive = true
-}
-
-variable "aiostreams_auth" {
-  type      = string
-  sensitive = true
-}
-
-variable "maintenance" {
-  type    = bool
-  default = false
-}
-
-variable "revision" {
-  type    = string
-  default = "initial"
-}
-
-variable "min_scale" {
-  type    = number
-  default = 0
-}
-
-resource "scaleway_container" "aiostreams" {
-  namespace_id                   = "nl-ams/758cc650-e2ca-49d3-a9a8-a083406549ec"
-  name                           = "aiostreams"
-  image                          = var.image
-  region                         = "nl-ams"
-  privacy                        = "public"
-  sandbox                        = "v2"
-  port                           = 3000
-  cpu_limit                      = 500
-  memory_limit_bytes             = 1000000000
-  min_scale                      = var.min_scale
-  max_scale                      = 1
-  timeout                        = 180
-  protocol                       = "http1"
-  https_connections_only         = true
-  enable_default_public_endpoint = true
-
-  environment_variables = {
-    BASE_URL                          = "https://aiostreamspoc758cc650-aiostreams.functions.fnc.nl-ams.scw.cloud"
-    DATABASE_URI                      = "sqlite://./data/db.sqlite"
-    MAINTENANCE                       = tostring(var.maintenance)
-    DEPLOYMENT_REVISION               = var.revision
-    STATE_BUCKET                      = scaleway_object_bucket.state.name
-    S3_ENDPOINT                       = "https://s3.nl-ams.scw.cloud"
-    S3_REGION                         = "nl-ams"
-    BUILTIN_NZB_GRAB_DISK_CACHE_BYTES = "33554432"
-    NZB_SYNC_SECONDS                  = "30"
-    REQUEST_HEADER_OVERRIDES          = "file.treasure-maps.com:Mozilla/5.0"
+resource "cloudflare_dns_record" "stream" {
+  for_each = {
+    app             = merge(local.ingress.app, { domain = "stream.janw.eu" })
+    trakt           = merge(local.ingress.trakt, { domain = "trakt.stream.janw.eu" })
+    temporary_app   = local.ingress.app
+    temporary_trakt = local.ingress.trakt
   }
 
-  secret_environment_variables = {
-    AIOSTREAMS_AUTH       = var.aiostreams_auth
-    SECRET_KEY            = var.secret_key
-    AWS_ACCESS_KEY_ID     = scaleway_iam_api_key.storage.access_key
-    AWS_SECRET_ACCESS_KEY = scaleway_iam_api_key.storage.secret_key
-  }
+  zone_id = "a5f29bb1bd1d8365ac88bb620d93bf26"
+  name    = each.value.domain
+  type    = "CNAME"
+  content = "${flux_service.stream.name}_${each.value.public_port}.app.runonflux.io"
+  proxied = false
+  ttl     = 300
 
   lifecycle {
     prevent_destroy = true
   }
+}
 
-  depends_on = [scaleway_iam_policy.storage]
+resource "aiostreams_profile_preset" "newznab" {
+  for_each = toset(["jan", "menno"])
+
+  base_url = local.app_origin
+  profile  = each.key
+  kind     = "newznab"
+
+  depends_on = [flux_service.stream, cloudflare_dns_record.stream]
+}
+
+resource "aiostreams_profile_preset" "trakt" {
+  base_url       = local.app_origin
+  profile        = "jan"
+  kind           = "trakt"
+  tracker_origin = local.trakt_origin
+
+  depends_on = [flux_service.stream, cloudflare_dns_record.stream]
+}
+
+output "deployment" {
+  value = {
+    active_hash       = flux_service.stream.active_hash
+    running_instances = flux_service.stream.running_instances
+    expires_at_block  = flux_service.stream.expires_at_block
+  }
 }

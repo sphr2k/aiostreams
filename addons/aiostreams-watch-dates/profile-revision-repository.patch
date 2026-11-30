@@ -1,0 +1,102 @@
+--- users.js
++++ users.js
+@@ -1,3 +1,4 @@
++import { createHash } from "node:crypto";
+ import { isPersonaLockHash } from '../schemas.js';
+ import { getDb } from '../db.js';
+ import { sql } from '../sql.js';
+@@ -8,6 +9,15 @@
+ import { JellyfinAddressRepository } from './jellyfin-addresses.js';
+ import { LinkedAccountRepository } from './linked-accounts.js';
+ const APIError = constants.APIError;
++function profileRevision(config) {
++    return '"' + createHash("sha256").update(config).digest("hex") + '"';
++}
++
++function profileConflict() {
++    const error = new Error("Profile changed since it was read");
++    error.name = "ProfileRevisionConflict";
++    return error;
++}
+ const logger = createLogger('users');
+ function dbError(err, fallback = constants.ErrorCode.DATABASE_ERROR) {
+     if (err instanceof constants.APIError)
+@@ -111,9 +121,9 @@
+             throw new APIError(constants.ErrorCode.DATABASE_ERROR);
+         }
+     }
+-    static async getRawUser(uuid, password) {
++    static async getRawUser(uuid, password, reportRevision) {
+         try {
+-            const config = await this.loadRawUser(uuid, password);
++            const config = await this.loadRawUser(uuid, password, reportRevision);
+             logger.info(`Retrieved raw configuration for user ${uuid}`);
+             return config;
+         }
+@@ -153,7 +163,7 @@
+             throw new APIError(constants.ErrorCode.DATABASE_ERROR);
+         }
+     }
+-    static async loadRawUser(uuid, password) {
++    static async loadRawUser(uuid, password, reportRevision) {
+         const db = getDb();
+         const row = await db.maybeOne(sql `SELECT config, config_salt, password_hash FROM users WHERE uuid = ${uuid}`);
+         if (!row || !row.config) {
+@@ -164,6 +174,7 @@
+            WHERE uuid = ${uuid}
+              AND (accessed_at IS NULL OR accessed_at < ${db.intervalAgo(1, 'hours')})`);
+         const decryptedConfig = this.decryptConfigWithKey(row.config, key);
++        reportRevision?.(profileRevision(row.config));
+         decryptedConfig.trusted = isTrustedUuid(uuid);
+         decryptedConfig.uuid = uuid;
+         decryptedConfig.ip = undefined;
+@@ -253,7 +264,7 @@
+             throw new APIError(constants.ErrorCode.DATABASE_ERROR);
+         }
+     }
+-    static async updateUser(uuid, password, config) {
++    static async updateUser(uuid, password, config, expectedRevision) {
+         // Do async pre-work (validation, parent fetch, encryption) outside the
+         // transaction. The transaction itself is fast and synchronous-ish.
+         if (config.parentConfig?.uuid === uuid) {
+@@ -267,7 +278,7 @@
+         config.healthResults = undefined;
+         config.variantSelectorLocation = undefined;
+         const db = getDb();
+-        const current = await db.maybeOne(sql `SELECT config_salt, password_hash FROM users WHERE uuid = ${uuid}`);
++        const current = await db.maybeOne(sql `SELECT config, config_salt, password_hash FROM users WHERE uuid = ${uuid}`);
+         if (!current) {
+             throw new APIError(constants.ErrorCode.USER_INVALID_DETAILS);
+         }
+@@ -275,6 +286,9 @@
+         if (!isValid) {
+             throw new APIError(constants.ErrorCode.USER_INVALID_DETAILS);
+         }
++        if (expectedRevision !== undefined && expectedRevision !== profileRevision(current.config)) {
++            throw profileConflict();
++        }
+         let configToValidate = config;
+         if (config.parentConfig?.uuid) {
+             const rawParent = await this.getRawUser(config.parentConfig.uuid, config.parentConfig.password);
+@@ -305,12 +319,20 @@
+         }
+         try {
+             await db.tx(async (tx) => {
+-                await tx.exec(sql `UPDATE users SET config = ${encryptedConfig}, updated_at = CURRENT_TIMESTAMP WHERE uuid = ${uuid}`);
++                const update = expectedRevision === undefined
++                    ? sql `UPDATE users SET config = ${encryptedConfig}, updated_at = CURRENT_TIMESTAMP WHERE uuid = ${uuid}`
++                    : sql `UPDATE users SET config = ${encryptedConfig}, updated_at = CURRENT_TIMESTAMP
++                            WHERE uuid = ${uuid} AND config = ${current.config} AND password_hash = ${current.password_hash}`;
++                const result = await tx.exec(update);
++                if (expectedRevision !== undefined && result.rowCount !== 1) {
++                    throw profileConflict();
++                }
+                 await JellyfinAddressRepository.syncForUuid(tx, uuid, encryptedPassword.data, validatedConfig.jellyfin?.personas ?? []);
+             });
+             logger.info(`Updated user ${uuid} with an updated configuration`);
+         }
+         catch (error) {
++            if (error?.name === "ProfileRevisionConflict") throw error;
+             const msg = error instanceof Error ? error.message : String(error);
+             logger.error(`Failed to update user ${uuid}: ${msg}`);
+             throw dbError(error);

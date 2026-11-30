@@ -1,0 +1,70 @@
+name: OpenTofu providers
+on:
+  pull_request:
+  push:
+    tags: ['providers-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  providers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: providers/flux/go.mod
+          cache-dependency-path: providers/flux/go.sum
+      - run: make -C providers/flux test
+      - name: Build versioned mirror
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/providers-v* ]]; then
+            version="$(sed -n 's/^VERSION := //p' providers/flux/Makefile)"
+            test "$GITHUB_REF_NAME" = "providers-v$version"
+          fi
+          for platform in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
+            make -C providers/flux build TARGET_OS="${platform%_*}" TARGET_ARCH="${platform#*_}"
+          done
+          tar -C providers/flux/.mirror -czf "opentofu-provider-mirror.tar.gz" registry.opentofu.org
+          sha256sum opentofu-provider-mirror.tar.gz > SHA256SUMS
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.11.5
+          tofu_wrapper: false
+      - name: Validate OpenTofu and check the mirror lock
+        shell: bash
+        run: |
+          make -C providers/flux config
+          export TF_CLI_CONFIG_FILE="$PWD/providers/flux/.mirror/tofu.rc"
+          tofu -chdir=tofu fmt -check -recursive
+          tofu -chdir=tofu init -backend=false -input=false -lockfile=readonly
+          tofu -chdir=tofu validate
+          scratch=$(mktemp -d)
+          cp tofu/*.tf "$scratch"
+          tofu -chdir="$scratch" providers lock -fs-mirror="$PWD/providers/flux/.mirror" \
+            -platform=linux_amd64 -platform=linux_arm64 -platform=darwin_amd64 -platform=darwin_arm64 \
+            registry.opentofu.org/local/flux registry.opentofu.org/local/aiostreams
+          diff -u <(sed -n '/^provider "registry.opentofu.org\/local\//,/^}/p' tofu/.terraform.lock.hcl) \
+            <(sed -n '/^provider "registry.opentofu.org\/local\//,/^}/p' "$scratch/.terraform.lock.hcl")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opentofu-provider-mirror
+          path: |
+            opentofu-provider-mirror.tar.gz
+            SHA256SUMS
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/providers-v')
+    needs: providers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: opentofu-provider-mirror
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag opentofu-provider-mirror.tar.gz SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}

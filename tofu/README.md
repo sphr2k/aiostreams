@@ -1,0 +1,147 @@
+# AIOStreams deployment
+
+[main.tf](main.tf) declares the three containers, their Flux ingress ports,
+the Cloudflare CNAMEs, and the AIOStreams profile presets. Both OpenTofu
+providers run as Go binaries.
+
+```sh
+make -C providers/flux build config
+doppler run -p aiostreams -c prd -- scripts/tofu-flux init
+doppler run -p aiostreams -c prd -- scripts/tofu-flux plan
+```
+
+The launcher reads backend credentials from `AIOSTREAMS_TOFU_R2_CREDENTIALS`.
+Production state uses the private R2 object
+`aiostreams-tofu-state/prd/terraform.tfstate` with locking.
+Supply `CLOUDFLARE_API_TOKEN` in automation. On macOS the launcher can also
+refresh a Cloudflare CLI login. The lock file covers Linux and macOS on AMD64 and ARM64. The provider workflow
+builds an immutable mirror with a SHA-256 manifest for each `providers-v*` tag.
+To use a published mirror, verify the manifest and extract the archive into
+`providers/flux/.mirror`. The local build refuses to overwrite a version with
+a different binary.
+
+## Existing Flux service
+
+The migration in [migration.tf](migration.tf) imports `aiostreams14` and drops
+the old resource addresses from state with `destroy = false`. The Flux
+provider uses `FLUX_ID_PRIVATE_KEY` from Doppler for Enterprise operations. It
+checks the published spec and reports the count of instances whose running
+containers match it. Owner-authenticated requests require verified HTTPS.
+Network-wide requests use the Flux gateway. A self-signed ArcaneOS instance
+needs an explicit SHA-256 certificate fingerprint in
+`node_tls_fingerprints`, keyed by the node's HTTPS address. Provision that pin
+from a trusted source before a move or certificate rotation. An unknown or
+mismatched certificate blocks node-scoped verification and redeploy.
+
+The provider defaults to zero-cost updates within the existing term and waits for
+activation. It checks running images, environment, command, port bindings, CPU,
+memory and mounted data. A soft redeploy is used for a confirmed stale instance
+and preserves its volumes. The signed, encrypted operation journal is shared
+in R2 and uses conditional writes. The provider checks both pending and confirmed
+Flux messages before replacing a journal entry. After confirming that an
+expired, absent message is unpaid, an operator can supply its exact hash via
+`abandon_pending_hash`. A visible or confirmed operation cannot be abandoned
+with this setting.
+
+A paid in-place update requires a positive `update_budget_usd` on the service.
+The provider submits within that cap and returns the message hash for external
+checkout. To authorize up to 0.99 USD for one plan, pass
+`-var=flux_update_budget_usd=0.99` when creating the plan. Omitting the cap also
+blocks resubmission of an outstanding paid update.
+
+A new registration requires a quote within `registration_budget_usd`; a paid
+registration returns its hash for external checkout. `initial_term_blocks`
+applies when registering. `deletion_policy = "retain"` leaves the service in
+Flux until expiry. Using `"expire"` requests a short-term expiry. Retry deletion after expiry so OpenTofu
+can confirm the service has disappeared before dropping the state entry.
+
+## AIOStreams and tracker image rollouts
+
+The Flux spec uses the stable `aio-prod` tag for AIOStreams and `trakt-prod`
+for the tracker.
+Publish immutable release tags in CI and record the
+currently deployed digest before moving `trakt-prod` to a new digest.
+With the spec pointing at `trakt-prod`, subsequent image rollouts leave the
+spec reference unchanged and use no spec-update quota.
+
+After moving a tag, trigger a soft redeploy of the corresponding component on
+its running node through the owner-authenticated FluxOS API at
+`/apps/redeploycomponent/<app>/<component>/false`. Use the verified node
+HTTPS connection described above. Check the running container's digest
+against the intended release and verify that the service answers. To roll
+back, move `trakt-prod` to the previous digest, repeat the soft redeploy,
+and verify the running digest again.
+
+FluxOS also checks tags automatically, every six hours by default. FluxOS
+v8.25.0 documents the route in its
+[router](https://github.com/RunOnFlux/flux/blob/v8.25.0/ZelBack/src/routes.js#L1083-L1087)
+and covers image updates in its
+[Enterprise integration test](https://github.com/RunOnFlux/flux/blob/v8.25.0/test-infra/runner/tests/20-image-update-redeploy.js#L201-L224).
+The targeted call was verified live on `aiostreams14` for both components
+with their current image digests. Each call recreated only the selected
+container and left the published spec unchanged. AIOStreams briefly returned
+HTTP 502 while its container was starting. A rollout to a different digest
+under the same tag still needs live verification.
+
+## Usenet and profiles
+
+The official Doppler provider reads `EWEKA_CREDENTIALS_JSON` from the isolated
+`aiostreams/tofu` config using the read token
+`AIOSTREAMS_TOFU_DOPPLER_TOKEN`. This config references the existing secret in
+`aiostreams/prd` and contains only that application secret. Eweka credentials are
+sensitive values in R2 state and saved plans. Its host, TLS port and connection
+limit are declared in HCL. Flux receives an encrypted specification.
+
+The AIOStreams provider reads `AIOSTREAMS_PROFILE_<NAME>_JSON` and the
+integration secrets from Doppler. It adopts matching presets directly.
+Refresh plans an in-place update for preset drift and adds a preset when it is
+missing. Changing its profile, API origin or preset kind requires replacement. The provider writes with
+`If-Match` and fails closed if the AIOStreams API lacks revision support.
+The deployed AIOStreams image provides that check in the database update.
+The provider never creates or removes the underlying user.
+
+For an adoption or verification run that must not send writes, export
+`FLUX_READ_ONLY=1` and `AIOSTREAMS_READ_ONLY=1` when invoking the launcher.
+
+## AIOStreams runtime settings
+
+The `local/aiostreams` provider manages both profile presets and individual
+dashboard settings. `aiostreams_runtime_setting` uses AIOStreams' authenticated
+dashboard API. It verifies changes against the API and rejects settings locked
+by an environment variable or marked as requiring a restart. AIOStreams masks
+secrets on read, so refresh checks their presence. The supplied values are
+sensitive in OpenTofu and stored in the private R2 state.
+
+Pass the Cloudflare client as `TF_VAR_aiostreams_oidc` through Doppler. Supply
+`issuer`, `client_id`, `client_secret`, and `username_claim`. The claim must
+match the existing AIOStreams usernames. The provider logs in using
+`AIOSTREAMS_AUTH`. Set `AIOSTREAMS_ADMIN_USERNAME` to choose an administrator
+if the first entry is not an admin. Local login stays enabled for provider access.
+OpenTofu sets up the OIDC settings before enabling login. These changes do not
+use Flux spec update quota.
+
+For the existing TMDB key, first import env values into the AIOStreams
+database through its dashboard and verify that `metadata.tmdb.apiKey` was
+copied. Then set `TF_VAR_aiostreams_runtime_tmdb_api_key` through Doppler.
+OpenTofu removes the env override in one Flux revision and manages subsequent
+key changes through the dashboard API. Enable this migration only after
+verifying the import. The current Usenet configuration still uses
+`USENET_PROVIDERS`. Usenet providers have a dedicated dashboard API.
+
+## Generated Flux API
+
+The Speakeasy projection remains available for regenerating the Flux API
+data source. Run `sh providers/flux/openapi/regenerate.sh` from the repository
+root. The native service, its protocol client, and the AIOStreams provider
+are maintained independently of generated files.
+
+## Playback smoke test
+
+From the repository root, verify a profile manifest with:
+
+```sh
+doppler run -p aiostreams -c prd -- node scripts/check-playback.mjs jan
+```
+
+Append a Stremio episode ID to also verify stream resolution and two playback
+byte ranges. Set `BASE_URL` to check an alternate AIOStreams instance.

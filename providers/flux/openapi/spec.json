@@ -1,0 +1,86 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Flux Decentralized Cloud API",
+    "version": "8.20.0",
+    "license": {
+      "name": "GNU AGPLv3",
+      "url": "https://www.gnu.org/licenses/agpl-3.0.en.html"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.runonflux.io"
+    }
+  ],
+  "paths": {
+    "/apps/appspecifications/{appname}": {
+      "get": {
+        "tags": [
+          "Apps"
+        ],
+        "summary": "Global app specs of app specified",
+        "description": "Read public metadata for a published Flux application.",
+        "operationId": "getApplicationSpecificationAPI",
+        "security": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "appname",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Application name",
+            "example": "mexcdnxbot"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "description": "Explanation of status",
+                      "enum": [
+                        "success",
+                        "error"
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "description": "Published application metadata.",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "owner": {
+                          "type": "string"
+                        },
+                        "height": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "expire": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "hash": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

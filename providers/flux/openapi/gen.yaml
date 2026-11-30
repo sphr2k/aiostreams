@@ -1,0 +1,9 @@
+configVersion: 2.0.0
+generation:
+  sdkClassName: FluxAPI
+terraform:
+  version: 0.1.0
+  author: local
+  packageName: flux
+  additionalResources:
+    - resource: NewAppResource

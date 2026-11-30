@@ -1,0 +1,6 @@
+:${app_proxy_port} {
+ reverse_proxy fluxaio_${app_name}:${app_port}
+}
+:${trakt_proxy_port} {
+ reverse_proxy fluxtrakt_${app_name}:${trakt_port}
+}

@@ -4,8 +4,10 @@
 *.tfvars
 *.tfplan
 !deployment.auto.tfvars
-!image.auto.tfvars
 
 .profiles/
-
 node_modules/
+
+/providers/flux/.mirror/
+
+/.cloudflare/cache/

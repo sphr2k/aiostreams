@@ -1,0 +1,12 @@
+{
+  "name": "trakt-watch-state",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node --test server.test.mjs openapi/prepare.test.mts"
+  },
+  "dependencies": {
+    "@libsql/client": "0.18.0",
+    "pg": "8.23.1"
+  },
+  "private": true
+}
