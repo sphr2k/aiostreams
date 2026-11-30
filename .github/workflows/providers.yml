@@ -15,19 +15,21 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: providers/flux/go.mod
-          cache-dependency-path: providers/flux/go.sum
-      - run: make -C providers/flux test
+          cache-dependency-path: |
+            providers/flux/go.sum
+            providers/aiostreams/go.sum
+      - run: make -C providers test
       - name: Build versioned mirror
         shell: bash
         run: |
           if [[ "$GITHUB_REF" == refs/tags/providers-v* ]]; then
-            version="$(sed -n 's/^VERSION := //p' providers/flux/Makefile)"
+            version="$(sed -n 's/^VERSION := //p' providers/Makefile)"
             test "$GITHUB_REF_NAME" = "providers-v$version"
           fi
           for platform in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
-            make -C providers/flux build TARGET_OS="${platform%_*}" TARGET_ARCH="${platform#*_}"
+            make -C providers build TARGET_OS="${platform%_*}" TARGET_ARCH="${platform#*_}"
           done
-          tar -C providers/flux/.mirror -czf "opentofu-provider-mirror.tar.gz" registry.opentofu.org
+          tar -C providers/.mirror -czf "opentofu-provider-mirror.tar.gz" registry.opentofu.org
           sha256sum opentofu-provider-mirror.tar.gz > SHA256SUMS
       - uses: opentofu/setup-opentofu@v1
         with:
@@ -36,14 +38,14 @@ jobs:
       - name: Validate OpenTofu and check the mirror lock
         shell: bash
         run: |
-          make -C providers/flux config
-          export TF_CLI_CONFIG_FILE="$PWD/providers/flux/.mirror/tofu.rc"
+          make -C providers config
+          export TF_CLI_CONFIG_FILE="$PWD/providers/.mirror/tofu.rc"
           tofu -chdir=tofu fmt -check -recursive
           tofu -chdir=tofu init -backend=false -input=false -lockfile=readonly
           tofu -chdir=tofu validate
           scratch=$(mktemp -d)
           cp tofu/*.tf "$scratch"
-          tofu -chdir="$scratch" providers lock -fs-mirror="$PWD/providers/flux/.mirror" \
+          tofu -chdir="$scratch" providers lock -fs-mirror="$PWD/providers/.mirror" \
             -platform=linux_amd64 -platform=linux_arm64 -platform=darwin_amd64 -platform=darwin_arm64 \
             registry.opentofu.org/local/flux registry.opentofu.org/local/aiostreams
           diff -u <(sed -n '/^provider "registry.opentofu.org\/local\//,/^}/p' tofu/.terraform.lock.hcl) \

@@ -9,7 +9,7 @@ repos:
         files: '\.(tf|tfvars)$'
       - id: go-tests
         name: Test OpenTofu providers
-        entry: make -C providers/flux test
+        entry: make -C providers test
         language: system
         pass_filenames: false
-        files: '^providers/flux/'
+        files: '^providers/'

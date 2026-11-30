@@ -40,23 +40,23 @@ provider "registry.opentofu.org/dopplerhq/doppler" {
 }
 
 provider "registry.opentofu.org/local/aiostreams" {
-  version     = "0.5.4"
-  constraints = "0.5.4"
+  version     = "0.5.5"
+  constraints = "0.5.5"
   hashes = [
-    "h1:O7/PInWVgNykPhmJB9w5ZWlk3vG/sNwkaxjT0COTBzE=",
-    "h1:WL2XYRFSV/h3RdNuUKs7X9o43rc7az/fm2vW9EOWtlQ=",
-    "h1:Www7EnwlYh6LLdgDiOY7D4xGr/DogKGQtDUUQBf7Fl0=",
-    "h1:yXePVkd3+8dmUNuaZvNssBVp2eyzo4gsB/WiEmRHpFo=",
+    "h1:4cRgyWlrHiVWadIA/cUMjo7flAzCc6+DkPCm1zeJl2Q=",
+    "h1:TzF0X2U3XSCQSJn7VFbih3nn6JZlxYqIdWCx8fJooO4=",
+    "h1:dXI9bVwdXMZ4PAtKZtJ0luw7vmb/rj5TaNeu4Jpww84=",
+    "h1:y+kwGgcvQM5qq2JLJBKd3aitgKx7S1Kd+uJ52fl/HyA=",
   ]
 }
 
 provider "registry.opentofu.org/local/flux" {
-  version     = "0.5.4"
-  constraints = "0.5.4"
+  version     = "0.5.5"
+  constraints = "0.5.5"
   hashes = [
-    "h1:Glvr8LrCBowZDH6M/FW+O5DrnWOwJPvIuc1GLsW+u5E=",
-    "h1:PSE5k/cOIae1JE3qCfYO9EldJBh6VJLv2gkqoCG2sgc=",
-    "h1:YZXVOO9Qj+azIOn7ZNEb/7htuWNJxpzt6KTRrNByhI8=",
-    "h1:bPFrJcYdn9Mk/fllx5+AHD6NS9HZsMCzldoq/A9Uhiw=",
+    "h1:HGT3IgyunKa+RHCZRZ/YMKJtjMzDbsUrd65LPLo6A30=",
+    "h1:K7uQw8H3TjsvfGa7q7BHR/hxZYmANLcE5PwfQYCq7zA=",
+    "h1:TymJj3EK4ijj12Xftwtij1ZVhA64dcmWU+6hWADz6u4=",
+    "h1:zLuZPH10TnTIzS8O/sd25CVHBTKlxUrfVIQeH1qwLkU=",
   ]
 }

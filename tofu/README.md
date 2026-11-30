@@ -5,7 +5,7 @@ the Cloudflare CNAMEs, and the AIOStreams profile presets. Both OpenTofu
 providers run as Go binaries.
 
 ```sh
-make -C providers/flux build config
+make -C providers build config
 doppler run -p aiostreams -c prd -- scripts/tofu-flux init
 doppler run -p aiostreams -c prd -- scripts/tofu-flux plan
 ```
@@ -17,7 +17,7 @@ Supply `CLOUDFLARE_API_TOKEN` in automation. On macOS the launcher can also
 refresh a Cloudflare CLI login. The lock file covers Linux and macOS on AMD64 and ARM64. The provider workflow
 builds an immutable mirror with a SHA-256 manifest for each `providers-v*` tag.
 To use a published mirror, verify the manifest and extract the archive into
-`providers/flux/.mirror`. The local build refuses to overwrite a version with
+`providers/.mirror`. The local build refuses to overwrite a version with
 a different binary.
 
 ## Existing Flux service

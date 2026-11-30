@@ -5,7 +5,7 @@ import (
 	"log"
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
-	"github.com/local/terraform-provider-flux/internal/aiostreams"
+	"github.com/local/terraform-provider-aiostreams/internal/aiostreams"
 )
 
 var version = "dev"

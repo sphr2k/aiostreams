@@ -1,4 +1,4 @@
-VERSION := 0.5.4
+VERSION := 0.5.5
 MIRROR ?= $(CURDIR)/.mirror
 TARGET_OS ?= $(shell go env GOOS)
 TARGET_ARCH ?= $(shell go env GOARCH)
@@ -16,7 +16,7 @@ build-flux build-aiostreams: build-%:
 	mkdir -p "$$dir"; \
 	stage=$$(mktemp -d); \
 	trap 'rm -rf "$$stage"' EXIT; \
-	GOOS="$(TARGET_OS)" GOARCH="$(TARGET_ARCH)" CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-X main.version=$(VERSION)" -o "$$stage/provider" "./cmd/terraform-provider-$*"; \
+	GOOS="$(TARGET_OS)" GOARCH="$(TARGET_ARCH)" CGO_ENABLED=0 go -C $* build -trimpath -buildvcs=false -ldflags="-X main.version=$(VERSION)" -o "$$stage/provider" "./cmd/terraform-provider-$*"; \
 	if test -f "$$binary"; then \
 	  cmp -s "$$stage/provider" "$$binary" || { echo "Provider $* $(VERSION) already exists with a different checksum. Bump VERSION." >&2; exit 1; }; \
 	else \
@@ -24,8 +24,10 @@ build-flux build-aiostreams: build-%:
 	fi
 
 test:
-	go test ./...
-	go vet ./...
+	go -C flux test ./...
+	go -C flux vet ./...
+	go -C aiostreams test ./...
+	go -C aiostreams vet ./...
 
 config:
 	mkdir -p "$(MIRROR)"

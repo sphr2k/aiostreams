@@ -22,5 +22,5 @@ if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] && [ "$(uname)" = Darwin ]; then
   export CLOUDFLARE_API_TOKEN
 fi
 export DOPPLER_TOKEN="${AIOSTREAMS_TOFU_DOPPLER_TOKEN:?Missing the scoped OpenTofu Doppler token}"
-TF_CLI_CONFIG_FILE="$repo/providers/flux/.mirror/tofu.rc"
+TF_CLI_CONFIG_FILE="$repo/providers/.mirror/tofu.rc"
 exec tofu -chdir="$repo/tofu" "$@"

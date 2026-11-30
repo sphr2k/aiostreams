@@ -8,6 +8,7 @@
 .profiles/
 node_modules/
 
+/providers/.mirror/
 /providers/flux/.mirror/
 
 /.cloudflare/cache/
