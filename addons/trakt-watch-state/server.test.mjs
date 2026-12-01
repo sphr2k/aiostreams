@@ -176,7 +176,7 @@ test('syncs Trakt watch state, refreshes OAuth, and isolates two profiles', asyn
   }
   const env = {
     ...process.env, TRAKT_CLIENT_ID: 'test', TRAKT_REDIRECT_URI: 'https://tracker.example.com/oauth/callback',
-    ADDON_KEY: key, DATA_DIR: directory, PORT: String(port), DATABASE_URI: databaseUrl ?? "",
+    WATCHED_SNAPSHOT_TTL_MS: '0', ADDON_KEY: key, DATA_DIR: directory, PORT: String(port), DATABASE_URI: databaseUrl ?? "",
   };
   const start = (extraEnv, ...args) => spawn(process.execPath, [
     '--import', 'data:text/javascript,' + encodeURIComponent(fixture),

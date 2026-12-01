@@ -119,3 +119,19 @@ doppler run -p aiostreams -c prd -- node addons/trakt-watch-state/reconcile.mjs 
 Append the selected IMDb movie or episode IDs from the preview to deliver
 them. The script rechecks the Trakt snapshot and preserves the recorded
 playback time. Imports and undated local rows are excluded.
+
+## Watched snapshot and diagnostics
+
+The first pull loads watched history from Trakt. Subsequent pulls share a
+per-profile snapshot for 60 seconds. When an active profile pulls after that
+window, the tracker serves the previous complete snapshot while refreshing it
+in the background. During a transient failure the fallback is limited to ten
+minutes. A successful local history write or reauthorization invalidates the
+snapshot. Playback progress, favourites and ratings are read on each pull.
+The snapshot cache is in memory and warms up again after a restart.
+
+JSON log events `watched_snapshot` and `watch_state_request` report refresh and
+request duration, snapshot age at refresh, and request and HTTP 429 counters
+per direction. Counters reset on restart. Log events omit profile keys, OAuth
+tokens and title names. Setting `WATCHED_SNAPSHOT_TTL_MS=0` forces synchronous
+history pulls for diagnostics.

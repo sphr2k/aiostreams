@@ -2,7 +2,7 @@
   "name": "trakt-watch-state",
   "version": "1.0.0",
   "scripts": {
-    "test": "node --test server.test.mjs openapi/prepare.test.mts"
+    "test": "node --test server.test.mjs watched-cache.test.mjs openapi/prepare.test.mts"
   },
   "dependencies": {
     "@libsql/client": "0.18.0",

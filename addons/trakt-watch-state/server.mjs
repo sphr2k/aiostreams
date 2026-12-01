@@ -1,3 +1,4 @@
+import { createWatchedCache } from './watched-cache.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -195,6 +196,7 @@ async function completeAuthorization(url) {
       redirect_uri: redirect.href, code, code_verifier: attempt.verifier,
     });
     await saveToken(attempt.profile, token);
+    watchedCache.invalidate(attempt.profile);
     for (const key of listCache.keys()) {
       if (key === attempt.profile || key.startsWith(`${attempt.profile}/`)) listCache.delete(key);
     }
@@ -235,7 +237,14 @@ async function refreshToken(profile, token) {
     if ([400, 401, 403].includes(error.status)) throw new HttpError(401);
     throw error;
   }
-  return saveToken(profile, refreshed);
+  if (!refreshed.access_token || !refreshed.refresh_token) throw new Error('Incomplete Trakt OAuth response');
+  const { rows } = await db.execute({
+    sql: 'UPDATE trakt_tracker_oauth SET data = ? WHERE profile = ? AND data = ? RETURNING data',
+    args: [JSON.stringify(refreshed), profile, JSON.stringify(current)],
+  });
+  const saved = rows[0] ?? await readToken(profile);
+  if (!saved) throw new HttpError(401);
+  return JSON.parse(saved.data).access_token;
 }
 
 const imdbPattern = /^tt\d+$/;
@@ -453,9 +462,8 @@ function stateTime(value) {
   return at;
 }
 
-async function pullState(token, since) {
-  const [{ version, watched }, playback, watchlist, ratings] = await Promise.all([
-    watchedSnapshot(token),
+async function pullExtras(token) {
+  return Promise.all([
     readTraktState('/sync/playback', token, (row, media) => {
       if (!Number.isFinite(row.progress) || row.progress < 0 || row.progress > 100 ||
           !['movie', 'episode'].includes(row.type)) throw new Error('Invalid Trakt playback');
@@ -471,6 +479,24 @@ async function pullState(token, since) {
       if (!Number.isInteger(row.rating) || row.rating < 1 || row.rating > 10) throw new Error('Invalid Trakt rating');
       return { ...media, rating: row.rating, at: stateTime(row.rated_at) };
     }),
+  ]);
+}
+
+const snapshotTtl = Number(process.env.WATCHED_SNAPSHOT_TTL_MS ?? 60_000);
+if (!Number.isSafeInteger(snapshotTtl) || snapshotTtl < 0 || snapshotTtl >= 600_000) {
+  throw new Error('Invalid WATCHED_SNAPSHOT_TTL_MS');
+}
+const watchedCache = createWatchedCache({
+  ttl: snapshotTtl,
+  maxAge: 600_000,
+  report: metrics => console.log(JSON.stringify({ event: 'watched_snapshot', ...metrics })),
+});
+
+async function pullState(profile, since) {
+  if (!await readToken(profile)) throw new HttpError(401);
+  const [{ version, watched }, [playback, watchlist, ratings]] = await Promise.all([
+    watchedCache.get(profile, () => withToken(profile, watchedSnapshot)),
+    withToken(profile, pullExtras),
   ]);
   const items = playback?.filter(item => item.at * 1000 > (watched.watchedAt?.[item.videoId] ?? 0)).slice(0, 100);
   return { version, watched: since === version ? undefined : watched, items, watchlist, ratings };
@@ -523,6 +549,7 @@ async function push(profile, type, event, token) {
     if (Date.now() < nextWriteAt) throw new HttpError(429, '1');
     nextWriteAt = Date.now() + 1050;
     const result = await trakt(write.path, write.body, token);
+    if (write.path === '/sync/history' || write.path === '/sync/history/remove') watchedCache.invalidate(profile);
     if (Object.values(result.not_found ?? {}).some((items) => items.length)) {
       console.error('Trakt rejected watched-state delivery', { type, event: event.event, reason: 'item not found' });
       throw new HttpError(422);
@@ -611,7 +638,11 @@ async function withProfileLock(profile, operation) {
   }
 }
 
+const syncStats = { pull: { total: 0, rateLimited: 0 }, push: { total: 0, rateLimited: 0 } };
+
 createServer(async (request, response) => {
+  let operation;
+  const started = performance.now();
   try {
     const url = new URL(request.url, 'http://localhost');
     if (request.method === 'GET' && url.pathname === redirect.pathname) {
@@ -671,11 +702,13 @@ createServer(async (request, response) => {
     }
     if (request.method === 'GET' && path === 'watch_state/pull.json') {
       const since = url.searchParams.get('since');
-      const state = await withProfileLock(profile, () => withToken(profile, (token) => pullState(token, since)));
+      operation = "pull";
+      const state = await pullState(profile, since);
       return json(response, 200, state);
     }
     const match = /^watch_state\/push\/(movie|series)\/[^/]+\.json$/.exec(path);
     if (request.method === 'POST' && match) {
+      operation = "push";
       const event = await readEvent(request);
       await withProfileLock(profile, () => withToken(profile, (token) => push(profile, match[1], event, token)));
       return json(response, 204);
@@ -684,5 +717,15 @@ createServer(async (request, response) => {
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 502;
     json(response, status, undefined, error.retryAfter ? { 'Retry-After': error.retryAfter } : {});
+  } finally {
+    if (operation) {
+      const stats = syncStats[operation];
+      stats.total++;
+      if (response.statusCode === 429) stats.rateLimited++;
+      console.log(JSON.stringify({
+        event: 'watch_state_request', operation, ...stats,
+        status: response.statusCode, durationMs: Math.round(performance.now() - started),
+      }));
+    }
   }
 }).listen(Number(process.env.PORT ?? 8787), process.env.BIND_HOST ?? '127.0.0.1');

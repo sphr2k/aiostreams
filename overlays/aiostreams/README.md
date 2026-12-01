@@ -17,3 +17,18 @@ npm ci --prefix overlays/aiostreams
 node --test overlays/aiostreams/overlays.test.mjs
 docker buildx build --platform linux/amd64 overlays/aiostreams
 ```
+
+## Runtime releases and upstream upgrades
+
+Update the pinned `AIO_IMAGE` digest in a pull request. The **Runtime images**
+workflow builds both Linux AMD64 candidates and runs the tracker contract on
+the actual tracker image. It also starts the built AIOStreams image with a
+disposable profile and checks Jellyfin sorting across pages, watched-state
+and favourite imports, and both favourite push events against a fixture.
+
+A tag matching `images-v*` publishes the tested candidates to GHCR under
+commit tags. The `runtime-images` workflow artifact records their Git commit,
+base image digests, config digests and published manifest references.
+Deploy via the existing Flux rollout procedure and record the selected
+published digests. Roll back by restoring the previous release digest and
+verifying the running config digest.

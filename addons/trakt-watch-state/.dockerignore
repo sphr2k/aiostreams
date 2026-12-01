@@ -3,5 +3,6 @@
 !package.json
 !package-lock.json
 !server.mjs
+!watched-cache.mjs
 !openapi/
 !openapi/history.gen.mjs
