@@ -21,3 +21,9 @@ resource "aiostreams_profile_catalogs" "cinemeta" {
 
   depends_on = [aiostreams_profile_preset.newznab, aiostreams_profile_preset.trakt]
 }
+
+variable "jan_trakt_list_ids" {
+  description = "Numeric IDs of Jan's own Trakt lists to expose. Leave null for all or set [] to disable list catalogs."
+  type        = list(number)
+  default     = null
+}

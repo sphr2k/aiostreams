@@ -4,11 +4,11 @@ terraform {
   required_providers {
     flux = {
       source  = "local/flux"
-      version = "0.5.7"
+      version = "0.5.9"
     }
     aiostreams = {
       source  = "local/aiostreams"
-      version = "0.5.7"
+      version = "0.5.9"
     }
     doppler = {
       source  = "DopplerHQ/doppler"
@@ -184,6 +184,7 @@ resource "aiostreams_profile_preset" "trakt" {
   profile        = "jan"
   kind           = "trakt"
   tracker_origin = local.trakt_origin
+  trakt_list_ids = var.jan_trakt_list_ids
 
   depends_on = [flux_service.stream, cloudflare_dns_record.stream]
 }

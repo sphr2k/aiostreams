@@ -13,6 +13,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -31,6 +32,7 @@ type presetState struct {
 	BaseURL       types.String `tfsdk:"base_url"`
 	Profile       types.String `tfsdk:"profile"`
 	Kind          types.String `tfsdk:"kind"`
+	TraktListIDs  types.List   `tfsdk:"trakt_list_ids"`
 	TrackerOrigin types.String `tfsdk:"tracker_origin"`
 	Status        types.String `tfsdk:"status"`
 	Revision      types.String `tfsdk:"desired_revision"`
@@ -64,6 +66,7 @@ func (profilePreset) Schema(_ context.Context, _ resource.SchemaRequest, resp *r
 		"base_url":         schema.StringAttribute{Required: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}},
 		"profile":          schema.StringAttribute{Required: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}},
 		"kind":             schema.StringAttribute{Required: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}, Description: "newznab or trakt"},
+		"trakt_list_ids":   schema.ListAttribute{Optional: true, ElementType: types.Int64Type, Description: "Own Trakt list IDs to expose. Omit for all lists or use an empty list to turn catalogs off."},
 		"tracker_origin":   schema.StringAttribute{Optional: true},
 	}}
 }
@@ -111,9 +114,26 @@ func desired(state presetState) (presetConfig, error) {
 				return presetConfig{}, fmt.Errorf("Trakt add-on keys must be unique by profile")
 			}
 		}
-		manifest := origin.ResolveReference(&url.URL{Path: "/" + key + "/manifest.json"})
+		path := "/" + key
+		resources := []any{"watch_state", "catalog"}
+		if !state.TraktListIDs.IsNull() {
+			var ids []string
+			for _, element := range state.TraktListIDs.Elements() {
+				id := element.(types.Int64).ValueInt64()
+				if id <= 0 {
+					return presetConfig{}, fmt.Errorf("Trakt list IDs must be positive integers")
+				}
+				ids = append(ids, strconv.FormatInt(id, 10))
+			}
+			if len(ids) == 0 {
+				ids = []string{"off"}
+				resources = []any{"watch_state"}
+			}
+			path += "/lists/" + strings.Join(ids, ",")
+		}
+		manifest := origin.ResolveReference(&url.URL{Path: path + "/manifest.json"})
 		return presetConfig{"trakt-watch-state", "custom", object{
-			"name": "Trakt Watch State", "manifestUrl": manifest.String(), "resources": []any{"watch_state"},
+			"name": "Trakt Watch State", "manifestUrl": manifest.String(), "resources": resources,
 		}, nil}, nil
 	default:
 		return presetConfig{}, fmt.Errorf("preset kind must be newznab or trakt")
