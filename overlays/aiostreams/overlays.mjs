@@ -151,25 +151,72 @@ function resume(e) {
   e.replace(method.field('body'), `{
     const pageSize = Math.max(limit * 3, 30);
     const results = [];
+    const seriesKeys = row => [
+      row.seriesKey,
+      row.matchKey ? seriesKeyOfMatch(row.matchKey, row.mediaType) : null,
+    ].filter(Boolean);
+    let startedSeries;
     for (let offset = 0; results.length < limit; offset += pageSize) {
       const rows = await getDb().query(sql\`SELECT * FROM watch_state
-        WHERE uuid = \${scope.uuid} AND persona = \${scope.profile} AND position_ms > 0
+        WHERE uuid = \${scope.uuid} AND persona = \${scope.persona} AND position_ms > 0
         ORDER BY sort_at DESC, item_key
         LIMIT \${pageSize} OFFSET \${offset}\`);
       const candidates = filterKinds(rows.map(toRow), kinds);
-      const seriesKeys = row => [
-        row.seriesKey,
-        row.matchKey ? seriesKeyOfMatch(row.matchKey, row.mediaType) : null,
-      ].filter(Boolean);
-      const dropped = await this.dropTimes(scope, [...new Set(candidates.flatMap(seriesKeys))]);
-      results.push(...candidates.filter(row => !seriesKeys(row).some(key => dropped.has(key))));
+      if (!startedSeries && candidates.some(row => row.kind === 'episode'))
+        startedSeries = await this.startedSeriesKeys(scope);
+      const eligible = candidates.filter(row =>
+        row.kind !== 'episode' || seriesKeys(row).some(key => startedSeries.has(key)));
+      const dropped = await this.dropTimes(scope, [...new Set(eligible.flatMap(seriesKeys))]);
+      results.push(...eligible.filter(row => !seriesKeys(row).some(key => dropped.has(key))));
       if (rows.length < pageSize) break;
     }
     return results.slice(0, limit);
+  }
+  static async startedSeriesKeys(scope) {
+    const played = await getDb().query(sql\`SELECT DISTINCT series_key, match_key, media_type
+      FROM watch_state
+      WHERE uuid = \${scope.uuid} AND persona = \${scope.persona} AND kind = 'episode' AND played = 1\`);
+    return new Set(played.flatMap(row => [
+      row.series_key,
+      row.match_key ? seriesKeyOfMatch(row.match_key, row.media_type) : null,
+    ].filter(Boolean)));
   }`);
+  e.replace(
+    '(droppedAt.get(key) ?? 0) > row.sortAt',
+    'droppedAt.has(key)',
+    e.method('recentSeries'),
+  );
 }
 
-const overlays = { 'user.js': profileApi, 'users.js': profileRepository, 'pull.js': watchDates, 'watch-state.js': resume };
+function librarySort(e) {
+  const page = e.one({
+    kind: 'lexical_declaration',
+    all: [
+      { has: { pattern: 'getCatalogPage(engine, catalog, $OPTIONS)', stopBy: 'end' } },
+      { has: { pattern: 'untilClosed(res)', stopBy: 'end' } },
+    ],
+  });
+  const pagination = /\bstartIndex,\s*limit,/;
+  if (!pagination.test(page.text())) {
+    throw new Error('Unexpected Jellyfin catalog pagination');
+  }
+  e.replace(page, node => `
+const sortKey = qlist(req, 'SortBy')[0]?.toLowerCase();
+const sortTraktByName =
+  /\\.(?:my-library|trakt-list-[1-9]\\d*)$/.test(catalog.id) &&
+  (sortKey === 'name' || sortKey === 'sortname');
+${node.replace(pagination, 'startIndex: sortTraktByName ? 0 : startIndex, limit: sortTraktByName ? Infinity : limit,')}
+if (sortTraktByName) {
+  const direction = sortDescending(req) ? -1 : 1;
+  const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+  page.items = [...page.items].sort((a, b) => direction * (
+    collator.compare(a.name ?? a.id, b.name ?? b.id) || a.id.localeCompare(b.id)
+  )).slice(startIndex, startIndex + limit);
+}
+`);
+}
+
+const overlays = { 'user.js': profileApi, 'users.js': profileRepository, 'pull.js': watchDates, 'watch-state.js': resume, 'library.js': librarySort };
 
 export function applyOverlay(file, source) {
   const apply = overlays[file];

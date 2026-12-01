@@ -11,7 +11,8 @@ Playback start and pause sync through Trakt scrobbling. Stopping before
 completion saves a resume point when the playback event includes the duration.
 AIOStreams imports paused progress and uses Trakt's runtime when available.
 
-Trakt's movie and show watchlist maps to AIOStreams favourites. Ratings sync
+Trakt's heart favourites for movies and shows sync with AIOStreams favourites.
+Episode favourites are local to AIOStreams. The Trakt watchlist remains separate. Ratings sync
 for movies, shows, seasons and episodes. Outbound ratings are rounded to
 Trakt's 1 to 10 scale. Unfavouriting and clearing a rating send explicit
 removals. An unreadable list is omitted so AIOStreams keeps its last import.

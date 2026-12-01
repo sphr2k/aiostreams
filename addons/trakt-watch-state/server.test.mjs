@@ -22,7 +22,7 @@ test('syncs Trakt watch state, refreshes OAuth, and isolates two profiles', asyn
     const movie = { ids: { imdb: 'tt123' } };
     const show = { ids: { imdb: 'tt456' } };
     let playback = [];
-    let watchlist = [];
+    let favorites = [];
     let ratings = [];
     globalThis.fetch = async (url, request) => {
       const body = request.body && JSON.parse(request.body);
@@ -46,23 +46,35 @@ test('syncs Trakt watch state, refreshes OAuth, and isolates two profiles', asyn
       }
       assert.equal(url.host, 'api.trakt.tv');
       if (request.headers.Authorization === 'Bearer second') {
+        if (url.pathname === '/users/me/lists') return reply([{ ids: { trakt: 22 }, name: 'Other profile' }]);
         if (url.pathname === '/sync/watched/movies') {
           return reply([{ movie: { ids: { imdb: 'tt999' } } }]);
         }
-        if (['/sync/history/episodes', '/users/hidden/dropped', '/sync/playback', '/sync/watchlist', '/sync/ratings'].includes(url.pathname)) return reply([]);
+        if (['/sync/history/episodes', '/sync/watched/shows', '/users/hidden/dropped', '/sync/playback', '/sync/favorites', '/sync/ratings'].includes(url.pathname)) return reply([]);
         if (url.pathname === '/sync/history') {
           assert.equal(body.shows[0].seasons[0].episodes[0].number, 5);
           return reply({ added: { episodes: 1 }, not_found: {} });
         }
       }
       if (request.headers.Authorization !== 'Bearer fresh') return reply({}, 401);
+      if (url.pathname === '/users/me/lists') {
+        return reply([{ ids: { trakt: 11 }, name: 'Personal list' }]);
+      }
+      if (url.pathname === '/users/me/lists/11/items/movie') return reply([]);
+      if (url.pathname === '/users/me/lists/11/items/show') {
+        const page = Number(url.searchParams.get('page'));
+        const items = page === 1
+          ? Array.from({ length: 250 }, (_, i) => ({ show: { title: "Show " + i, ids: { imdb: "tt" + (i + 1000) } } }))
+          : [{ show: { title: 'Last show', ids: { imdb: 'tt9000' } } }];
+        return reply(items, 200, { 'x-pagination-page-count': '2' });
+      }
       if (!body && url.pathname === '/sync/playback') {
         assert.equal(url.searchParams.get('extended'), 'full');
         return reply(playback);
       }
-      if (!body && url.pathname === '/sync/watchlist') {
-        if (existsSync(join(process.env.DATA_DIR, 'watchlist-unavailable'))) return reply([], 503);
-        return reply(watchlist);
+      if (!body && url.pathname === '/sync/favorites') {
+        if (existsSync(join(process.env.DATA_DIR, 'favorites-unavailable'))) return reply([], 503);
+        return reply(favorites);
       }
       if (!body && url.pathname === '/sync/ratings') return reply(ratings);
       if (url.pathname === '/scrobble/start' || url.pathname === '/scrobble/pause') {
@@ -74,14 +86,14 @@ test('syncs Trakt watch state, refreshes OAuth, and isolates two profiles', asyn
           : [];
         return reply({}, 201);
       }
-      if (url.pathname === '/sync/watchlist') {
+      if (url.pathname === '/sync/favorites') {
         assert.deepEqual(body, { movies: [movie] });
-        watchlist = [{ type: 'movie', movie, listed_at: new Date().toISOString() }];
+        favorites = [{ type: 'movie', movie, listed_at: new Date().toISOString() }];
         return reply({ not_found: {} });
       }
-      if (url.pathname === '/sync/watchlist/remove') {
+      if (url.pathname === '/sync/favorites/remove') {
         assert.deepEqual(body, { movies: [movie] });
-        watchlist = [];
+        favorites = [];
         return reply({ not_found: {} });
       }
       if (url.pathname === '/sync/ratings') {
@@ -107,8 +119,13 @@ test('syncs Trakt watch state, refreshes OAuth, and isolates two profiles', asyn
         if (existsSync(join(process.env.DATA_DIR, 'partial-dropped'))) return reply([], 503);
         return reply([{ type: 'show', show: { ids: { imdb: 'tt789', tvdb: 43 } } }], 200, headers);
       }
+      if (url.pathname === '/sync/watched/shows') return reply([
+        { show: { title: 'Dropped show', ids: { imdb: 'tt456' } } },
+        { show: { title: 'Dropped by TVDB', ids: { imdb: 'tt987', tvdb: 43 } } },
+        { show: { title: 'Watched show', ids: { imdb: 'tt654' } } },
+      ]);
       if (url.pathname === '/sync/watched/movies') {
-        return reply(movies.map(imdb => ({ movie: { ids: { imdb } }, last_watched_at: '2024-01-01T00:00:00Z' })));
+        return reply(movies.map(imdb => ({ movie: { title: 'Watched movie', ids: { imdb } }, last_watched_at: '2024-01-01T00:00:00Z' })));
       }
       if (url.pathname === '/sync/history/episodes') {
         const page = Number(url.searchParams.get('page'));
@@ -205,7 +222,18 @@ test('syncs Trakt watch state, refreshes OAuth, and isolates two profiles', asyn
       await delay(50);
     }
     assert.equal(manifest?.status, 200);
-    assert.equal((await manifest.json()).watchState.version, 2);
+    const manifestData = await manifest.json();
+    assert.equal(manifestData.watchState.version, 2);
+    assert.deepEqual(manifestData.catalogs.map(({ type, id }) => [type, id]),
+      [['other', 'my-library'], ['series', 'trakt-list-11']]);
+    const library = await (await fetch(`${base}/catalog/other/my-library.json`)).json();
+    assert.deepEqual(library.metas.map(({ id, type }) => [id, type]), [['tt123', 'movie'], ['tt654', 'series']]);
+    assert.deepEqual((await (await fetch(`${base}/lists/off/manifest.json`)).json()).catalogs, []);
+    assert.deepEqual((await (await fetch(`${base}/lists/22/manifest.json`)).json()).catalogs.map(({ id }) => id), ['my-library']);
+    assert.equal((await fetch(`${secondBase}/catalog/series/trakt-list-11.json`)).status, 404);
+    assert.equal((await fetch(`${base}/lists/off/catalog/series/trakt-list-11.json`)).status, 404);
+    const catalog = await (await fetch(`${base}/lists/11/catalog/series/trakt-list-11/skip=250.json`)).json();
+    assert.deepEqual(catalog.metas, [{ id: 'tt9000', name: 'Last show', type: 'series', poster: 'https://images.metahub.space/poster/medium/tt9000/img' }]);
     assert.equal((await fetch(`${origin}/bad/manifest.json`)).status, 404);
     const unknown = `${origin}/${'z'.repeat(32)}`;
     assert.equal((await fetch(`${unknown}/manifest.json`)).status, 404);
@@ -291,9 +319,9 @@ test('syncs Trakt watch state, refreshes OAuth, and isolates two profiles', asyn
     const added = await (await pull(rewound.version)).json();
     assert.equal(added.watched, undefined);
     assert.equal(added.watchlist[0].metaId, 'tt123');
-    writeFileSync(join(directory, 'watchlist-unavailable'), '');
+    writeFileSync(join(directory, 'favorites-unavailable'), '');
     assert.equal((await (await pull(rewound.version)).json()).watchlist, undefined);
-    rmSync(join(directory, 'watchlist-unavailable'));
+    rmSync(join(directory, 'favorites-unavailable'));
     await send('movie', 'tt123', { ...favorite, event: 'unwatchlisted', id: 'unfavorite' });
     assert.deepEqual((await (await pull(rewound.version)).json()).watchlist, []);
     assert.equal((await push('movie', 'tt123', { ...favorite, event: 'watchlisted', id: 'stale-favorite', at: added.watchlist[0].at - 1 })).status, 204);

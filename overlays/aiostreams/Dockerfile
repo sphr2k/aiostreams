@@ -9,6 +9,7 @@ COPY --from=upstream /app/packages/core/dist/watch-state/handoff/pull.js /files/
 COPY --from=upstream /app/packages/core/dist/db/repositories/users.js /files/
 COPY --from=upstream /app/packages/core/dist/db/repositories/watch-state.js /files/
 COPY --from=upstream /app/packages/server/dist/routes/api/user.js /files/
+COPY --from=upstream /app/packages/server/dist/routes/jellyfin/library.js /files/
 RUN node overlays.mjs /files
 
 FROM upstream
@@ -16,3 +17,4 @@ COPY --from=overlay /files/pull.js /app/packages/core/dist/watch-state/handoff/p
 COPY --from=overlay /files/users.js /app/packages/core/dist/db/repositories/users.js
 COPY --from=overlay /files/watch-state.js /app/packages/core/dist/db/repositories/watch-state.js
 COPY --from=overlay /files/user.js /app/packages/server/dist/routes/api/user.js
+COPY --from=overlay /files/library.js /app/packages/server/dist/routes/jellyfin/library.js

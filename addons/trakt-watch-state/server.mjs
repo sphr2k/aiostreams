@@ -137,13 +137,13 @@ async function* traktPages(path, token, options = {}) {
       response = await traktResponse(`${path}?${new URLSearchParams(query)}`, undefined, token);
       rows = await response.json();
     }
-    if (!Array.isArray(rows)) throw new Error('Invalid Trakt history page');
+    if (!Array.isArray(rows)) throw new Error('Invalid Trakt page');
     const pageCount = response.headers.get('x-pagination-page-count');
     if (page > 1 && pageCount === null) throw new Error('Missing Trakt pagination metadata');
     if (pageCount !== null) {
       const count = Number(pageCount);
       if (!Number.isSafeInteger(count) || count < 0 || (count < page && rows.length)) {
-        throw new Error('Invalid Trakt history page count');
+        throw new Error('Invalid Trakt page count');
       }
       if (page > 1 && (count !== lastPage || !rows.length)) throw new Error('Incomplete Trakt snapshot');
       lastPage = count;
@@ -195,8 +195,13 @@ async function completeAuthorization(url) {
       redirect_uri: redirect.href, code, code_verifier: attempt.verifier,
     });
     await saveToken(attempt.profile, token);
+    for (const key of listCache.keys()) {
+      if (key === attempt.profile || key.startsWith(`${attempt.profile}/`)) listCache.delete(key);
+    }
   });
 }
+
+const tokenRefreshes = new Map();
 
 async function withToken(profile, operation) {
   const row = await readToken(profile);
@@ -207,6 +212,17 @@ async function withToken(profile, operation) {
   } catch (error) {
     if (error.status !== 401) throw error;
   }
+  let refresh = tokenRefreshes.get(profile);
+  if (!refresh) {
+    refresh = refreshToken(profile, token).finally(() => tokenRefreshes.delete(profile));
+    tokenRefreshes.set(profile, refresh);
+  }
+  return operation(await refresh);
+}
+
+async function refreshToken(profile, token) {
+  const current = JSON.parse((await readToken(profile)).data);
+  if (current.access_token !== token.access_token) return current.access_token;
   let refreshed;
   try {
     refreshed = await trakt('/oauth/token', {
@@ -219,7 +235,7 @@ async function withToken(profile, operation) {
     if ([400, 401, 403].includes(error.status)) throw new HttpError(401);
     throw error;
   }
-  return operation(await saveToken(profile, refreshed));
+  return saveToken(profile, refreshed);
 }
 
 const imdbPattern = /^tt\d+$/;
@@ -231,7 +247,7 @@ const manifest = {
   id: 'local.trakt-watch-state',
   version: '1.0.0',
   name: 'Trakt Watch State',
-  description: 'Sync history, playback progress, watchlist and ratings with Trakt',
+  description: 'Sync history, playback progress, favourites and ratings with Trakt',
   types,
   catalogs: [],
   resources: [{ name: 'watch_state', types, idPrefixes: ['tt'] }],
@@ -241,6 +257,103 @@ const manifest = {
     pull: { items: true, watched: true, watchlist: true, ratings: true, ttlSeconds: 60 },
   },
 };
+
+const listCache = new Map();
+const listTtl = 5 * 60 * 1000;
+const catalogPageSize = 100;
+const catalogTypes = { movie: 'movie', series: 'show' };
+
+async function cachedListData(key, load) {
+  const prior = listCache.get(key);
+  if (prior?.pending) return prior.pending;
+  if (prior?.until > Date.now()) return prior.value;
+  const pending = Promise.resolve().then(load).then((value) => {
+    if (listCache.get(key)?.pending !== pending) return value;
+    listCache.set(key, { value, until: Date.now() + listTtl });
+    if (listCache.size > 512) listCache.delete(listCache.keys().next().value);
+    return value;
+  }, (error) => {
+    if (listCache.get(key)?.pending !== pending) throw error;
+    if (prior?.value && ![401, 403, 404].includes(error.status)) {
+      listCache.set(key, { value: prior.value, until: Date.now() + 30000 });
+      return prior.value;
+    }
+    listCache.delete(key);
+    throw error;
+  });
+  listCache.set(key, { pending });
+  return pending;
+}
+
+async function ownLists(profile) {
+  return cachedListData(profile, () => withToken(profile, async (token) => {
+    const lists = new Map();
+    for await (const page of traktPages('/users/me/lists', token)) {
+      for (const list of page) {
+        const id = list.ids?.trakt;
+        if (Number.isSafeInteger(id) && id > 0 && typeof list.name === 'string') lists.set(String(id), list.name);
+      }
+    }
+    return lists;
+  }));
+}
+
+function catalogMeta(id, type, media) {
+  return {
+    id, type, name: media.title,
+    poster: `https://images.metahub.space/poster/medium/${id}/img`,
+    ...(media.year && { releaseInfo: String(media.year) }),
+  };
+}
+
+async function listItems(profile, id, type) {
+  return cachedListData(`${profile}/${id}/${type}`, () => withToken(profile, async (token) => {
+    const items = new Map();
+    const kind = catalogTypes[type];
+    for await (const page of traktPages(`/users/me/lists/${id}/items/${kind}`, token)) {
+      for (const item of page) {
+        const media = item[kind];
+        const imdb = media?.ids?.imdb;
+        if (imdbPattern.test(imdb) && typeof media.title === 'string' && !items.has(imdb)) {
+          items.set(imdb, catalogMeta(imdb, type, media));
+        }
+      }
+    }
+    return [...items.values()];
+  }));
+}
+
+const myLibrary = { type: 'other', id: 'my-library', name: 'My Library', extra: [{ name: 'skip' }] };
+
+function libraryEntries(profile) {
+  return cachedListData(`${profile}/my-library`, () => withToken(profile, async (token) => {
+    const dropped = await droppedShows(token);
+    if (!dropped) throw new HttpError(503);
+    const excluded = new Set(dropped);
+    const entries = new Map();
+    for (const [type, kind, path] of [
+      ['movie', 'movie', '/sync/watched/movies'],
+      ['series', 'show', '/sync/watched/shows'],
+    ]) {
+      for await (const page of traktPages(path, token)) {
+        for (const row of page) {
+          const media = row[kind];
+          const { imdb, tmdb, tvdb } = media?.ids ?? {};
+          if (!imdbPattern.test(imdb) || typeof media.title !== 'string') continue;
+          if (type === 'series' && [imdb, `tmdb:${tmdb}`, `tvdb:${tvdb}`].some(id => excluded.has(id))) continue;
+          const at = Date.parse(row.last_watched_at) || 0;
+          const key = `${type}/${imdb}`;
+          if ((entries.get(key)?.at ?? -Infinity) >= at) continue;
+          entries.set(key, {
+            at, meta: catalogMeta(imdb, type, media),
+          });
+        }
+      }
+    }
+    return [...entries.values()].sort((a, b) => b.at - a.at || a.meta.id.localeCompare(b.meta.id))
+      .map(({ meta }) => meta);
+  }));
+}
 
 function noteWatch(items, id, date) {
   const at = typeof date === 'string' ? Date.parse(date) : NaN;
@@ -351,7 +464,8 @@ async function pullState(token, since) {
       return { ...media, videoId: media.videoId ?? media.metaId, progressPercent: row.progress,
         durationMs, played: false, at: stateTime(row.paused_at) };
     }, { extended: 'full' }),
-    readTraktState('/sync/watchlist', token, (row, media) =>
+    // The handoff calls this field watchlist. AIOStreams applies it as favourites.
+    readTraktState('/sync/favorites', token, (row, media) =>
       ['movie', 'show'].includes(row.type) ? { ...media, at: stateTime(row.listed_at) } : undefined),
     readTraktState('/sync/ratings', token, (row, media) => {
       if (!Number.isInteger(row.rating) || row.rating < 1 || row.rating > 10) throw new Error('Invalid Trakt rating');
@@ -434,7 +548,7 @@ async function traktWriteFor(event, scope, imdb, title, token) {
     return { shows: [{ ids, seasons: [season] }] };
   };
   if (watchlistEvents.includes(event.event)) {
-    return { path: event.event === 'watchlisted' ? '/sync/watchlist' : '/sync/watchlist/remove', body: payload() };
+    return { path: event.event === 'watchlisted' ? '/sync/favorites' : '/sync/favorites/remove', body: payload() };
   }
   if (ratingEvents.includes(event.event)) {
     if (event.event === 'unrated') return { path: '/sync/ratings/remove', body: payload() };
@@ -508,9 +622,52 @@ createServer(async (request, response) => {
     const [, supplied, ...parts] = url.pathname.split('/');
     if (!keyPattern.test(supplied ?? '')) return json(response, 404);
     const profile = profileId(supplied);
+    const selection = parts[0] === 'lists' ? parts.splice(0, 2)[1] : undefined;
+    if (selection !== undefined && !/^(?:off|[1-9]\d*(?:,[1-9]\d*)*)$/.test(selection)) {
+      return json(response, 404);
+    }
+    const selected = selection === undefined ? null : new Set(selection.split(','));
     const path = parts.join('/');
     if (request.method === 'GET' && path === 'manifest.json') {
-      return await readToken(profile) ? json(response, 200, manifest) : json(response, 404);
+      if (!await readToken(profile)) return json(response, 404);
+      if (selection === 'off') return json(response, 200, manifest);
+      const lists = await ownLists(profile).catch(() => new Map());
+      const candidates = [...lists].filter(([id]) => !selected || selected.has(id))
+        .flatMap(([id, name]) => types.map((type) => ({ id, name, type })));
+      const [library, ...contents] = await Promise.allSettled([
+        libraryEntries(profile),
+        ...candidates.map(({ id, type }) => listItems(profile, id, type)),
+      ]);
+      const catalogs = candidates.flatMap(({ id, name, type }, index) => {
+        const result = contents[index];
+        return result.status === 'fulfilled' && result.value.length
+          ? [{ type, id: `trakt-list-${id}`, name, extra: [{ name: 'skip' }] }]
+          : [];
+      });
+      if (library.status === 'fulfilled' && library.value.length) catalogs.unshift(myLibrary);
+      return json(response, 200, {
+        ...manifest, catalogs,
+        resources: catalogs.length ? [...manifest.resources, 'catalog'] : manifest.resources,
+      });
+    }
+    const library = /^catalog\/other\/my-library(?:\/skip=(\d+))?\.json$/.exec(path);
+    if (request.method === 'GET' && library) {
+      if (selection === 'off' || !await readToken(profile)) return json(response, 404);
+      const skip = Number(library[1] ?? 0);
+      if (!Number.isSafeInteger(skip)) throw new HttpError(400);
+      const metas = await libraryEntries(profile);
+      return json(response, 200, { metas: metas.slice(skip, skip + catalogPageSize) });
+    }
+    const catalog = /^catalog\/(movie|series)\/trakt-list-([1-9]\d*)(?:\/skip=(\d+))?\.json$/.exec(path);
+    if (request.method === 'GET' && catalog) {
+      const [, type, id, offset] = catalog;
+      if ((selected && !selected.has(id)) || !await readToken(profile) || !(await ownLists(profile)).has(id)) {
+        return json(response, 404);
+      }
+      const skip = Number(offset ?? 0);
+      if (!Number.isSafeInteger(skip)) throw new HttpError(400);
+      const metas = await listItems(profile, id, type);
+      return json(response, 200, { metas: metas.slice(skip, skip + catalogPageSize) });
     }
     if (request.method === 'GET' && path === 'watch_state/pull.json') {
       const since = url.searchParams.get('since');

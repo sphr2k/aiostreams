@@ -172,3 +172,17 @@ doppler run -p aiostreams -c prd -- node scripts/check-playback.mjs jan
 
 Append a Stremio episode ID to also verify stream resolution and two playback
 byte ranges. Set `BASE_URL` to check an alternate AIOStreams instance.
+
+## Trakt list catalogs
+
+The Trakt preset uses the OAuth account connected to its AIOStreams profile.
+For Jan, omit `jan_trakt_list_ids` to expose all personal lists, set numeric
+Trakt list IDs to expose a subset, or set `jan_trakt_list_ids = []` to disable
+list catalogs. Movies and series with IMDb IDs appear in their respective
+catalogs when they contain at least one title. List edits are made in Trakt. The existing watch-state integration
+uses the same OAuth connection.
+
+**My Library** uses the connected profile's Trakt history. It combines watched
+movies and series, excluding series marked Dropped. Setting
+`jan_trakt_list_ids = []` disables the Trakt catalog capability, including
+My Library. Restricting the list IDs only filters personal lists.
