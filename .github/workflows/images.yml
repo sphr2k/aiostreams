@@ -41,7 +41,7 @@ jobs:
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.base.digest=${base##*@}" \
-              --metadata-file "$name-build.json" --tag "$name:candidate" "$context"
+              --tag "$name:candidate" "$context"
           done
           node scripts/check-upgrade.mjs aio:candidate
           tracker_tests="$PWD/addons/trakt-watch-state"
@@ -63,7 +63,10 @@ jobs:
           entries=()
           repository="ghcr.io/${GITHUB_REPOSITORY,,}"
           for name in aio tracker; do
-            config=$(jq -er '.["containerimage.config.digest"]' "$name-build.json")
+            # Docker's image ID can be the manifest digest on the containerd store.
+            config_file=$(docker image save "$name:candidate" | tar -xOf - manifest.json | jq -er '.[0].Config')
+            config_file=${config_file##*/}
+            config="sha256:${config_file%.json}"
             [[ "$config" =~ ^sha256:[0-9a-f]{64}$ ]]
             base=$(docker image inspect "$name:candidate" --format '{{index .Config.Labels "org.opencontainers.image.base.digest"}}')
             published=
@@ -75,7 +78,10 @@ jobs:
               [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
               published="$repository/$name@$digest"
               registry_config=$(docker buildx imagetools inspect --raw "$published" | jq -er .config.digest)
-              [[ "$registry_config" == "$config" ]]
+              if [[ "$registry_config" != "$config" ]]; then
+                echo "::error::$name registry config $registry_config differs from tested config $config"
+                exit 1
+              fi
             fi
             entries+=("$(jq -n --arg name "$name" --arg config "$config" --arg base "$base" --arg published "$published" \
               '{key: $name, value: {configDigest: $config, baseImageDigest: $base, published: (if $published == "" then null else $published end)}}')")
