@@ -141,18 +141,13 @@ func desired(state presetState) (presetConfig, error) {
 }
 
 func user(ctx context.Context, state presetState, config object, revision string) (object, string, error) {
-	name := state.Profile.ValueString()
-	if !profileName.MatchString(name) {
-		return nil, "", fmt.Errorf("invalid profile name")
-	}
 	base, err := parseOrigin(state.BaseURL.ValueString())
 	if err != nil {
 		return nil, "", err
 	}
-	var credentials struct{ UUID, Password string }
-	secret := "AIOSTREAMS_PROFILE_" + strings.ToUpper(name) + "_JSON"
-	if json.Unmarshal([]byte(os.Getenv(secret)), &credentials) != nil || credentials.UUID == "" || credentials.Password == "" {
-		return nil, "", fmt.Errorf("missing profile credentials from %s", secret)
+	credentials, err := loadProfileCredentials(state.Profile.ValueString())
+	if err != nil {
+		return nil, "", err
 	}
 	method, endpoint := http.MethodGet, &url.URL{Path: "/api/v1/user", RawQuery: "raw=true"}
 	var body io.Reader

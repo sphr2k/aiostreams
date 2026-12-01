@@ -1,12 +1,30 @@
 package aiostreams
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
 )
+
+type profileCredentials struct {
+	UUID, Password string
+}
+
+func loadProfileCredentials(name string) (profileCredentials, error) {
+	var credentials profileCredentials
+	if !profileName.MatchString(name) {
+		return credentials, fmt.Errorf("invalid profile name")
+	}
+	secret := "AIOSTREAMS_PROFILE_" + strings.ToUpper(name) + "_JSON"
+	if json.Unmarshal([]byte(os.Getenv(secret)), &credentials) != nil || credentials.UUID == "" || credentials.Password == "" {
+		return profileCredentials{}, fmt.Errorf("missing profile credentials from %s", secret)
+	}
+	return credentials, nil
+}
 
 const (
 	profileRetryLimit   = 3

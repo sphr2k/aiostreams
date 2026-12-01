@@ -22,6 +22,12 @@ To use a published mirror, verify the manifest and extract the archive into
 `providers/.mirror`. The local build refuses to overwrite a version with
 a different binary.
 
+## Playback preferences
+
+Managed profiles, shared defaults and per-profile overrides are defined in
+[profiles.tf](profiles.tf). See the [playback settings specification](../docs/profile-playback-settings.md)
+for onboarding and state migration.
+
 ## Existing Flux service
 
 The migration in [migration.tf](migration.tf) imports `aiostreams14` and drops

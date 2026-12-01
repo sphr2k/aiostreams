@@ -23,3 +23,8 @@ removed {
     destroy = false
   }
 }
+
+moved {
+  from = aiostreams_profile_subtitle_mode.playback
+  to   = aiostreams_profile_playback_settings.playback
+}

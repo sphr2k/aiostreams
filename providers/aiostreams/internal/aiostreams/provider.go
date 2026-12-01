@@ -28,7 +28,7 @@ func (aioProvider) Configure(context.Context, provider.ConfigureRequest, *provid
 }
 
 func (aioProvider) Resources(context.Context) []func() resource.Resource {
-	return []func() resource.Resource{func() resource.Resource { return profilePreset{} }, func() resource.Resource { return runtimeSetting{} }, func() resource.Resource { return profileCatalogs{} }, func() resource.Resource { return profileFormatter{} }}
+	return []func() resource.Resource{func() resource.Resource { return profilePreset{} }, func() resource.Resource { return runtimeSetting{} }, func() resource.Resource { return profileCatalogs{} }, func() resource.Resource { return profileFormatter{} }, func() resource.Resource { return profilePlaybackSettings{} }}
 }
 
 func (aioProvider) DataSources(context.Context) []func() datasource.DataSource { return nil }

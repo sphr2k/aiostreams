@@ -1,5 +1,6 @@
 [tools]
 bun = "1.4.3"
+go = "1.27.3"
 
 [env]
-AIOSTREAMS_PROVIDER_VERSION = "0.5.9"
+AIOSTREAMS_PROVIDER_VERSION = "0.5.13"
