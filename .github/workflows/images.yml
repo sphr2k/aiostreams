@@ -41,7 +41,7 @@ jobs:
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.base.digest=${base##*@}" \
-              --tag "$name:candidate" "$context"
+              --metadata-file "$name-build.json" --tag "$name:candidate" "$context"
           done
           node scripts/check-upgrade.mjs aio:candidate
           tracker_tests="$PWD/addons/trakt-watch-state"
@@ -63,7 +63,8 @@ jobs:
           entries=()
           repository="ghcr.io/${GITHUB_REPOSITORY,,}"
           for name in aio tracker; do
-            config=$(docker image inspect "$name:candidate" --format '{{.Id}}')
+            config=$(jq -er '.["containerimage.config.digest"]' "$name-build.json")
+            [[ "$config" =~ ^sha256:[0-9a-f]{64}$ ]]
             base=$(docker image inspect "$name:candidate" --format '{{index .Config.Labels "org.opencontainers.image.base.digest"}}')
             published=
             if [[ "$GITHUB_REF" == refs/tags/images-v* ]]; then
@@ -73,6 +74,8 @@ jobs:
               digest=$(sed -nE 's/.*digest: (sha256:[0-9a-f]{64}) .*/\1/p' <<< "$result")
               [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
               published="$repository/$name@$digest"
+              registry_config=$(docker buildx imagetools inspect --raw "$published" | jq -er .config.digest)
+              [[ "$registry_config" == "$config" ]]
             fi
             entries+=("$(jq -n --arg name "$name" --arg config "$config" --arg base "$base" --arg published "$published" \
               '{key: $name, value: {configDigest: $config, baseImageDigest: $base, published: (if $published == "" then null else $published end)}}')")
