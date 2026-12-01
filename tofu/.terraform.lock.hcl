@@ -5,7 +5,10 @@ provider "registry.opentofu.org/cloudflare/cloudflare" {
   version     = "5.29.0"
   constraints = "5.29.0"
   hashes = [
+    "h1:1fDzIJCxqkosa3+q7RJA3e4CBxFoCHHtQDz0ZkHGUWg=",
     "h1:7snwBVH/8lU0VGPFJJbhY5gJaR7lr7QaHcMbaLUIfIE=",
+    "h1:aZ2n8SKJU5xc4PZlwtfrUkWnFFU2RAzYlEzDt7VqHE0=",
+    "h1:kq/wD48tBtyPJFzIOErwAadH5JE3xe26T4/iY32mnTk=",
     "zh:1655a39cc8ca475ef4fbfec621e54e6f5094d2b9a3787bd3d98b31cab5389a36",
     "zh:65a94845c9fd0192a861f284c121690b3765a8e7b957c9dc6700994aa894c56b",
     "zh:71daa8096dda9d6a6f244e2ab2b3067d63764f7007c25249146ba16e375162b1",
@@ -22,6 +25,9 @@ provider "registry.opentofu.org/dopplerhq/doppler" {
   version     = "1.23.2"
   constraints = "1.23.2"
   hashes = [
+    "h1:M+0P7LnBMz2XLVWIhir4n1SBPOE1zdaFsgglvac4Jzs=",
+    "h1:SeEMhTti7B4C9KNqDdbjKSWzs+xQE8tbE6jT/4e733c=",
+    "h1:cFzxXpI/hJOq72tMhz1iQiSKcRjKqVwc6c3OJnwKsUI=",
     "h1:qlVy/wyrevLcGbEGgsdPbYyOQ4qUt5zcjSmhYYeWW7s=",
     "zh:1c9e8bc57d19c4ac4c5c86cdd968efbe4d418d05e4efcba7f764ca86d9540f61",
     "zh:22625673e74e2383ccbbecd9ad1d4e000fe47e5039c9f1d7d7071e56e5207a73",
@@ -40,23 +46,23 @@ provider "registry.opentofu.org/dopplerhq/doppler" {
 }
 
 provider "registry.opentofu.org/local/aiostreams" {
-  version     = "0.5.13"
-  constraints = "0.5.13"
+  version     = "0.5.14"
+  constraints = "0.5.14"
   hashes = [
-    "h1:IWpYGtp2kCMJj54QB64yM62ZDpuxoSWqXJOfXU3SUHo=",
-    "h1:Np7aPTyN3h/Ps1TtlK9JvdLI9fxjkXEjKH7ktcqIQu0=",
-    "h1:qcPMhZMK06Zq5eCviVIXeog86FBObi5wJ4260tiBD9w=",
-    "h1:udRA1vt+AGfsosGfBNzv3PNyaj9c1NcyBk8r74WmdAA=",
+    "h1:79xcCQGuM1ngxRxz2ocWc9bO4hXXSVGXfnxJu+nh36I=",
+    "h1:HF3dRNi7xn4Tb/ssTdMdxxyRzDO8XFfVq5xEjvLCeuM=",
+    "h1:WzOgbdFd6sNXFWE/vVlyGErZ3DQSU1tHdai0pflSg5s=",
+    "h1:mteMzvZTrf6lr8Ik57K8KcR4aTRHiOPjnEn65l9fcNM=",
   ]
 }
 
 provider "registry.opentofu.org/local/flux" {
-  version     = "0.5.13"
-  constraints = "0.5.13"
+  version     = "0.5.14"
+  constraints = "0.5.14"
   hashes = [
-    "h1:3KZYeQ1B3YmhPxnJIOH9N3mWivq+v0emlzYWBydyl7I=",
-    "h1:Fzswqn93O6TIt3k+0NqnGQSBGKENG8rnXPOpuIVXQG8=",
-    "h1:IfQ2USu4IYsN+wEqTVPAFUlSnk3SRJ/941yCcLD8TAc=",
-    "h1:y1Fl4Gxnq/xlNf5MtSGNH0MfGR0eTvfTpkyGfAhT3PA=",
+    "h1:17LRRlSKorNlgeKE5pgcLL5MXI0KWoxFpnGUZYTguMQ=",
+    "h1:5PnURFdAcsxZyb/Ljd10/iXsqknkvAdOxQfwJvDcvIE=",
+    "h1:cdAvadWQ++AFULTRh1D1cxvQhkC8CXk91BVIC3GvG1c=",
+    "h1:u4759zC+ncR5bDHUV23vp0/fyi6cmnMyCq2ubXgPrpk=",
   ]
 }
