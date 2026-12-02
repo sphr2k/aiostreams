@@ -50,6 +50,7 @@ jobs:
           docker run --rm --entrypoint node \
             -v "$tracker_tests/server.test.mjs:/app/server.test.mjs:ro" \
             -v "$tracker_tests/watched-cache.test.mjs:/app/watched-cache.test.mjs:ro" \
+            -v "$tracker_tests/reconcile.mjs:/app/reconcile.mjs:ro" \
             tracker:candidate --test server.test.mjs watched-cache.test.mjs
       - name: Sign in to GHCR for a release
         if: startsWith(github.ref, 'refs/tags/images-v')

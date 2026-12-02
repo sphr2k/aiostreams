@@ -23,8 +23,9 @@ docker buildx build --platform linux/amd64 overlays/aiostreams
 Update the pinned `AIO_IMAGE` digest in a pull request. The **Runtime images**
 workflow builds both Linux AMD64 candidates and runs the tracker contract on
 the actual tracker image. It also starts the built AIOStreams image with a
-disposable profile and checks Jellyfin sorting across pages, watched-state
-and favourite imports, and both favourite push events against a fixture.
+disposable profile and checks Jellyfin sorting across pages, watch-date
+backfill and corrections in History, recovery after a failed pull, and
+playback, manual watched marks and favourites against a fixture.
 
 A tag matching `images-v*` publishes the tested candidates to GHCR under
 commit tags. The `runtime-images` workflow artifact records their Git commit,
