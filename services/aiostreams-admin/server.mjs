@@ -1,7 +1,8 @@
 import { createServer } from 'node:http';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
-const { AIO_ORIGIN, AIOSTREAMS_AUTH, CF_ACCESS_AUDIENCE, CF_ACCESS_ISSUER, PORT = '8789' } = process.env;
+const { AIO_ORIGIN, AIOSTREAMS_AUTH, CF_ACCESS_AUDIENCE, CF_ACCESS_ISSUER,
+  BIND_HOST = '127.0.0.1', PORT = '8789' } = process.env;
 const upstream = new URL(AIO_ORIGIN);
 const issuer = new URL(CF_ACCESS_ISSUER);
 if (issuer.protocol !== 'https:' || issuer.pathname !== '/' || issuer.search || issuer.hash ||
@@ -108,4 +109,4 @@ export const server = createServer(async (request, response) => {
     });
     send(response, 502);
   }
-}).listen(Number(PORT), '127.0.0.1');
+}).listen(Number(PORT), BIND_HOST);

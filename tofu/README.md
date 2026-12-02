@@ -148,7 +148,10 @@ API for `usenet.providers` and verifies whether its masked passwords are set.
 
 ## Admin sidecar
 
-The sidecar runs inside the Caddy container on the Flux admin port. OpenTofu uses
+The admin API runs in its own Flux component. Caddy keeps the public Flux
+admin port and proxies it to the internal `admin` component, which has no
+published ports. Only the admin component receives the sidecar's operator
+credentials. OpenTofu uses
 `AIOSTREAMS_ADMIN_ORIGIN`, `AIOSTREAMS_CF_ACCESS_CLIENT_ID` and
 `AIOSTREAMS_CF_ACCESS_CLIENT_SECRET` from Doppler. Their source is the
 sensitive `aiostreams_admin_service_credentials` output.
@@ -160,12 +163,11 @@ The provider sends just the signed assertion to that origin. The sidecar
 validates its signature, issuer and audience before forwarding the limited
 settings and Usenet requests with an internal AIOStreams admin session.
 
-The ingress image blocks the password endpoint at the public and direct Flux
-ingress. The sidecar's internal password login still depends on
-`oidc.allowLocalLogin`. The Flux spec uses `aio-admin-ingress-v1` as the
-rolling ingress image tag. Keep immutable release tags and verify the
-running digest after moving it. The [TODO](../TODO.md) tracks the move to a
-dedicated container.
+Caddy blocks the password endpoint at the public and direct Flux ingress.
+The admin component's internal password login depends on `oidc.allowLocalLogin`.
+The dedicated image `aio-admin-20261202-1` has the Docker Hub manifest digest
+`sha256:c0c7dd57d89bc1b599afd045778cc4847a9b2582f955d15ac9dac266544c96d0`.
+Verify this digest before applying the migration.
 
 ## Generated Flux API
 

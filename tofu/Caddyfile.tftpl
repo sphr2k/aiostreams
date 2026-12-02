@@ -1,4 +1,8 @@
 :${app_proxy_port} {
+%{ if admin_enabled ~}
+ @password_login path_regexp password_login (?i)^/+api/+v1/+auth/+login/*$
+ respond @password_login 404
+%{ endif ~}
  reverse_proxy fluxaio_${app_name}:${app_port}
 }
 :${trakt_proxy_port} {
@@ -6,6 +10,6 @@
 }
 %{ if admin_enabled ~}
 :${admin_proxy_port} {
- reverse_proxy 127.0.0.1:8790
+ reverse_proxy fluxadmin_${app_name}:${admin_port}
 }
 %{ endif ~}

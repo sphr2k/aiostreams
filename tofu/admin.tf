@@ -8,6 +8,7 @@ locals {
   access_account = "456d2dfa5fb8925920dcfc42d77b3604"
   dns_zone       = "a5f29bb1bd1d8365ac88bb620d93bf26"
   admin_ingress  = { domain = "aio-admin.janw.eu", public_port = 31303, container_port = 8789 }
+  admin_port     = 8789
 }
 
 resource "cloudflare_zero_trust_access_service_token" "aiostreams_admin" {
