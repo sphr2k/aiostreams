@@ -89,13 +89,15 @@ reference unchanged, so they use no spec-update quota. Run one promotion at a
 time. Keep the rollout record for rollback, including if verification fails
 after the tag moves.
 
-The gateway also serves the two-channel live TV addon at
+The gateway also serves the ÖRR Live addon, including German
+public-service channels and regional variants, at
 `/addons/public-tv/manifest.json` on the Trakt origin. AIOStreams uses a
 separate origin to fetch this addon, since it forwards requests to its
 own public origin internally. The gateway's Pebble
 service refreshes the XMLTV guide at startup and every six hours. Caddy
 serves the most recent validated guide from the gateway's existing
-`/data` mount. The channel streams are loaded from the broadcasters.
+`/data` mount. A channel can still be played when its schedule is missing.
+The channel streams are loaded from the broadcasters.
 
 FluxOS also checks tags automatically, every six hours by default. FluxOS
 v8.25.0 documents the route in its

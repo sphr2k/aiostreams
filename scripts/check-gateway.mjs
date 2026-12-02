@@ -61,7 +61,8 @@ try {
       const now = Math.floor(Date.now() / 1000) * 1000;
       const start = utc(now - 3600000);
       const stop = utc(now + 172800000);
-      const channels = [['DasErste.de@SD', 'Das Erste'], ['ZDF.de@SD', 'ZDF']];
+      const channels = [['DasErste.de@SD', 'Das Erste'], ['ZDF.de@SD', 'ZDF'], ['arte.de@HD', 'ARTE'],
+        ['WDRFernsehen.de@Koln', 'WDR Köln']];
       const entries = channels.map(([id, title]) =>
         '<channel id="' + id + '"><icon src="https://example.com/logo.png"/></channel>' +
         '<programme channel="' + id + '" start="' + start + '" stop="' + stop +
@@ -94,13 +95,26 @@ try {
   assert.equal(await status(settings, { headers: { 'Cf-Access-Jwt-Assertion': 'bad.jwt.value' } }), 401);
   const addon = trakt + '/addons/public-tv';
   await until('public EPG addon', async () => await status(addon + '/manifest.json') === 200);
+  const manifest = await (await fetch(addon + '/manifest.json')).json();
+  assert.equal(manifest.id, 'de.janw.public-live-tv');
+  assert.equal(manifest.catalogs[0].name, 'ÖRR Live');
   const date = new Date().toISOString().slice(0, 10);
   const guide = await fetch(addon + '/catalog/tv/publicde/date=' + date + '.json');
   assert.equal(guide.headers.get('access-control-allow-origin'), '*');
   const { metasDetailed } = await guide.json();
-  assert.deepEqual(metasDetailed.map(meta => meta.videos[0].title), ['Das Erste – Vorschau', 'ZDF – Vorschau']);
-  assert(metasDetailed.every(meta => meta.logo && meta.videos[0].thumbnail));
-  assert.equal(await status(addon + '/stream/tv/publicde-zdf.json'), 200);
+  const withSchedule = metasDetailed.filter(meta => meta.videos.length);
+  assert.deepEqual(withSchedule.map(meta => meta.videos[0].title),
+    ['Das Erste – Vorschau', 'ZDF – Vorschau', 'ARTE – Vorschau', 'WDR Köln – Vorschau']);
+  assert(withSchedule.every(meta => meta.logo && meta.videos[0].thumbnail));
+  assert.deepEqual(metasDetailed.find(meta => meta.id === 'publicde-kika').videos, []);
+  const { metas } = await (await fetch(addon + '/catalog/tv/publicde.json')).json();
+  assert.deepEqual(metas.map(meta => meta.id), metasDetailed.map(meta => meta.id));
+  assert.equal(new Set(metas.map(meta => meta.id)).size, metas.length);
+  assert.equal(new Set(metas.map(meta => meta.channelNumber)).size, metas.length);
+  for (const id of ['zdf', 'arte', 'wdr-koeln', 'kika']) {
+    const { streams } = await (await fetch(addon + '/stream/tv/publicde-' + id + '.json')).json();
+    assert.match(streams[0].url, /^https:\/\/.*\.m3u8$/);
+  }
   assert.equal(await (await fetch(app + '/addons/public-tv/manifest.json')).text(), 'AIO fixture');
   const before = processes(gateway);
   assert.equal(before.caddy.hasAuth, false);

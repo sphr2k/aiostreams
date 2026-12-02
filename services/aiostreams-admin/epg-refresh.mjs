@@ -12,15 +12,53 @@ const directory = '/data/epg';
 const hour = 3_600_000;
 const day = 24 * hour;
 const channels = new Map([
-  ['DasErste.de@SD', { id: 'publicde-ard', type: 'tv', name: 'Das Erste', channelNumber: 1, url: 'https://daserste-live.ard-mcdn.de/daserste/live/hls/de/master.m3u8' }],
-  ['ZDF.de@SD', { id: 'publicde-zdf', type: 'tv', name: 'ZDF', channelNumber: 2, url: 'https://zdf-hls-15.akamaized.net/hls/live/2016498/de/veryhigh/master.m3u8' }],
-]);
+  ['DasErste.de@SD', 'ard', 'Das Erste', 1, 'https://daserste-live.ard-mcdn.de/daserste/live/hls/de/master.m3u8'],
+  ['ZDF.de@SD', 'zdf', 'ZDF', 2, 'https://zdf-hls-15.akamaized.net/hls/live/2016498/de/veryhigh/master.m3u8'],
+  ['arte.de@HD', 'arte', 'ARTE', 3, 'https://artesimulcast.akamaized.net/hls/live/2030993/artelive_de/index.m3u8'],
+  ['3sat.de@HD', '3sat', '3sat', 4, 'https://zdf-hls-18.akamaized.net/hls/live/2016501/dach/veryhigh/master.m3u8'],
+  ['phoenix.de@HD', 'phoenix', 'phoenix', 5, 'https://zdf-hls-19.akamaized.net/hls/live/2016502/de/veryhigh/master.m3u8'],
+  ['ZDFneo.de@HD', 'zdfneo', 'ZDFneo', 6, 'https://zdf-hls-16.akamaized.net/hls/live/2016499/de/veryhigh/master.m3u8'],
+  ['ZDFinfo.de@HD', 'zdfinfo', 'ZDFinfo', 7, 'https://zdf-hls-17.akamaized.net/hls/live/2016500/de/veryhigh/master.m3u8'],
+  ['KiKA.de@HD', 'kika', 'KiKA', 8, 'https://kikageohls.akamaized.net/hls/live/2022693/livetvkika_de/master.m3u8'],
+  ['One.de@HD', 'one', 'ONE', 9, 'https://mcdn-one.ard.de/ardone/hls/master.m3u8'],
+  ['tagesschau24.de@SD', 'tagesschau24', 'tagesschau24', 10, 'https://tagesschau.akamaized.net/hls/live/2020115/tagesschau/tagesschau_1/master.m3u8'],
+  ['ARDalpha.de@HD', 'ard-alpha', 'ARD alpha', 11, 'https://mcdn.br.de/br/fs/ard_alpha/hls/de/master.m3u8'],
+  ['DW.de@English', 'dw', 'DW English', 12, 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/master.m3u8'],
+  ['BRFernsehen.de@Sud', 'br-sued', 'BR Süd', 20, 'https://mcdn.br.de/br/fs/bfs_sued/hls/de/master.m3u8'],
+  ['BRFernsehen.de@Nord', 'br-nord', 'BR Nord', 21, 'https://mcdn.br.de/br/fs/bfs_nord/hls/de/master.m3u8'],
+  ['hrfernsehen.de@SD', 'hr', 'hr-fernsehen', 22, 'https://hrhls.akamaized.net/hls/live/2024525/hrhls/index.m3u8'],
+  ['MDRFernsehen.de@Sachsen', 'mdr-sachsen', 'MDR Sachsen', 23, 'https://mdrtvsnhls.akamaized.net/hls/live/2016928/mdrtvsn/index.m3u8'],
+  ['MDRFernsehen.de@SachsenAnhalt', 'mdr-sachsen-anhalt', 'MDR Sachsen-Anhalt', 24, 'https://mdrtvsahls.akamaized.net/hls/live/2016879/mdrtvsa/index.m3u8'],
+  ['MDRFernsehen.de@Thuringen', 'mdr-thueringen', 'MDR Thüringen', 25, 'https://mdrtvthhls.akamaized.net/hls/live/2016880/mdrtvth/index.m3u8'],
+  ['NDRFernsehen.de@Hamburg', 'ndr-hamburg', 'NDR Hamburg', 26, 'https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_hh/master.m3u8'],
+  ['NDRFernsehen.de@MecklenburgVorpommern', 'ndr-mecklenburg-vorpommern', 'NDR Mecklenburg-Vorpommern', 27, 'https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_mv/master.m3u8'],
+  ['NDRFernsehen.de@Niedersachsen', 'ndr-niedersachsen', 'NDR Niedersachsen', 28, 'https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_nds/master.m3u8'],
+  ['NDRFernsehen.de@SchleswigHolstein', 'ndr-schleswig-holstein', 'NDR Schleswig-Holstein', 29, 'https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_sh/master.m3u8'],
+  ['RadioBremenFernsehen.de@SD', 'radio-bremen', 'Radio Bremen TV', 30, 'https://rbhlslive.akamaized.net/hls/live/2020435/rbfs/master.m3u8'],
+  ['rbbFernsehen.de@SD', 'rbb-berlin', 'rbb Berlin', 31, 'https://rbb-hls-berlin.akamaized.net/hls/live/2017824/rbb_berlin/index.m3u8'],
+  ['rbbFernsehen.de@Brandenburg', 'rbb-brandenburg', 'rbb Brandenburg', 32, 'https://rbb-hls-brandenburg.akamaized.net/hls/live/2017825/rbb_brandenburg/master.m3u8'],
+  ['SRFernsehen.de@SD', 'sr', 'SR Fernsehen', 33, 'https://srfs.akamaized.net/hls/live/689649/srfsgeo/index.m3u8'],
+  ['SWRFernsehenBadenWurttemberg.de@SD', 'swr-bw', 'SWR Baden-Württemberg', 34, 'https://swrbwd-hls.akamaized.net/hls/live/2018672/swrbwd/master.m3u8'],
+  ['SWRFernsehenRheinlandPfalz.de@SD', 'swr-rp', 'SWR Rheinland-Pfalz', 35, 'https://swrrpd-hls.akamaized.net/hls/live/2018676/swrrpd/master.m3u8'],
+  ['WDRFernsehen.de@Koln', 'wdr-koeln', 'WDR Köln', 40, 'https://wdr-live.ard-mcdn.de/wdr/live/hls/de/master.m3u8'],
+  ['WDRFernsehen.de@Aachen', 'wdr-aachen', 'WDR Aachen', 41, 'https://wdr-live.ard-mcdn.de/wdr/aachen/hls/de/master.m3u8'],
+  ['WDRFernsehen.de@Bielefeld', 'wdr-bielefeld', 'WDR Bielefeld', 42, 'https://wdr-live.ard-mcdn.de/wdr/bielefeld/hls/de/master.m3u8'],
+  ['WDRFernsehen.de@Bonn', 'wdr-bonn', 'WDR Bonn', 43, 'https://wdr-live.ard-mcdn.de/wdr/bonn/hls/de/master.m3u8'],
+  ['WDRFernsehen.de@Dortmund', 'wdr-dortmund', 'WDR Dortmund', 44, 'https://wdr-live.ard-mcdn.de/wdr/dortmund/hls/de/master.m3u8'],
+  ['WDRFernsehen.de@Duisburg', 'wdr-duisburg', 'WDR Duisburg', 45, 'https://wdr-live.ard-mcdn.de/wdr/duisburg/hls/de/master.m3u8'],
+  ['WDRFernsehen.de@Dusseldorf', 'wdr-duesseldorf', 'WDR Düsseldorf', 46, 'https://wdr-live.ard-mcdn.de/wdr/duesseldorf/hls/de/master.m3u8'],
+  ['WDRFernsehen.de@Essen', 'wdr-essen', 'WDR Essen', 47, 'https://wdr-live.ard-mcdn.de/wdr/essen/hls/de/master.m3u8'],
+  ['WDRFernsehen.de@Munster', 'wdr-muenster', 'WDR Münsterland', 48, 'https://wdr-live.ard-mcdn.de/wdr/muensterland/hls/de/master.m3u8'],
+  ['WDRFernsehen.de@Siegen', 'wdr-siegen', 'WDR Siegen', 49, 'https://wdr-live.ard-mcdn.de/wdr/siegen/hls/de/master.m3u8'],
+  ['WDRFernsehen.de@Wuppertal', 'wdr-wuppertal', 'WDR Wuppertal', 50, 'https://wdr-live.ard-mcdn.de/wdr/wuppertal/hls/de/master.m3u8'],
+].map(([key, id, name, channelNumber, url]) => [key, { id: `publicde-${id}`, type: 'tv', name, channelNumber, url }]));
+const requiredSchedules = ['DasErste.de@SD', 'ZDF.de@SD'];
 const manifest = {
-  id: 'de.janw.public-live-tv', version: '1.0.2', name: 'ARD & ZDF Live',
-  description: 'Die öffentlichen Live-Sender Das Erste und ZDF.',
+  id: 'de.janw.public-live-tv', version: '1.1.0', name: 'ÖRR Live',
+  description: 'Öffentlich-rechtliches Live-TV mit Programmguide.',
   resources: ['catalog', 'meta', 'stream'], types: ['tv'], idPrefixes: ['publicde-'],
   behaviorHints: { epgProvider: true },
-  catalogs: [{ type: 'tv', id: 'publicde', name: 'ARD & ZDF', extra: [{ name: 'date' }] }],
+  catalogs: [{ type: 'tv', id: 'publicde', name: 'ÖRR Live', extra: [{ name: 'date' }] }],
 };
 
 function xmltvTime(value) {
@@ -91,7 +129,8 @@ async function readGuide(now) {
   return [...channels].map(([key, { url, ...channel }]) => {
     const { programmes, logo } = guide.get(key);
     const rows = [...programmes.values()].sort((a, b) => a.start - b.start);
-    if (!rows.some(row => row.start <= now && now < row.end) || rows.at(-1).end < midnight + day) {
+    if (requiredSchedules.includes(key)
+      && (!rows.some(row => row.start <= now && now < row.end) || rows.at(-1).end < midnight + day)) {
       throw new Error(`Feed lacks current schedule for ${channel.name}`);
     }
     return { meta: { ...channel, logo, behaviorHints: { isLive: true } }, url, rows };
@@ -124,7 +163,7 @@ async function publish(guide, now) {
           startTime: new Date(row.start).toISOString(), endTime: new Date(row.end).toISOString(),
         })),
       }));
-      if (metasDetailed.every(meta => meta.videos.length)) {
+      if (metasDetailed.some(meta => meta.videos.length)) {
         await file(`catalog/tv/publicde/date=${date}.json`, { metasDetailed });
       }
     }
@@ -147,7 +186,7 @@ for (;;) {
   try {
     const guide = await readGuide(now);
     await publish(guide, now);
-    console.log(`EPG refreshed for ${guide.map(item => item.meta.name).join(' and ')}`);
+    console.log(`EPG refreshed: ${guide.filter(item => item.rows.length).length}/${guide.length} channels with listings`);
   } catch (error) {
     console.error(`EPG refresh failed: ${error.message}`);
     await delay(15 * 60_000);
