@@ -21,7 +21,7 @@ docker buildx build --platform linux/amd64 overlays/aiostreams
 ## Runtime releases and upstream upgrades
 
 Update the pinned `AIO_IMAGE` digest in a pull request. The **Runtime images**
-workflow builds both Linux AMD64 candidates and runs the tracker contract on
+workflow builds the Linux AMD64 runtime candidates and runs the tracker contract on
 the actual tracker image. It also starts the built AIOStreams image with a
 disposable profile and checks Jellyfin sorting across pages, watch-date
 backfill and corrections in History, recovery after a failed pull, and

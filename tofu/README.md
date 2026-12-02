@@ -63,10 +63,12 @@ applies when registering. `deletion_policy = "retain"` leaves the service in
 Flux until expiry. Using `"expire"` requests a short-term expiry. Retry deletion after expiry so OpenTofu
 can confirm the service has disappeared before dropping the state entry.
 
-## AIOStreams and tracker image rollouts
+## Runtime image rollouts
 
-The Flux spec uses the stable `aio-prod` tag for AIOStreams and `trakt-prod`
-for the tracker. CI publishes immutable image references and tested config
+The Flux spec uses the stable `aio-prod`, `trakt-prod` and
+`aio-admin-ingress-v1` tags for AIOStreams, the tracker and the gateway.
+The promotion task selects the gateway with the Flux component name `caddy`.
+CI publishes immutable image references and tested config
 digests in each `images-v*` release's `runtime-images.json`.
 
 Use the promotion task from an operator machine with Docker registry and
@@ -148,7 +150,12 @@ API for `usenet.providers` and verifies whether its masked passwords are set.
 
 ## Admin sidecar
 
-The sidecar runs inside the Caddy container on the Flux admin port. OpenTofu uses
+The gateway runs Caddy and the Admin API as separate
+[Pebble](https://github.com/canonical/pebble/tree/v1.33.3) services. Pebble is
+PID 1. It restarts the Admin API independently and shuts down the container if
+Caddy exits. The Admin API runs as an unprivileged user on loopback.
+The entrypoint accepts the original Flux command for image-only rollouts.
+OpenTofu uses
 `AIOSTREAMS_ADMIN_ORIGIN`, `AIOSTREAMS_CF_ACCESS_CLIENT_ID` and
 `AIOSTREAMS_CF_ACCESS_CLIENT_SECRET` from Doppler. Their source is the
 sensitive `aiostreams_admin_service_credentials` output.

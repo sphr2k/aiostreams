@@ -36,8 +36,9 @@ jobs:
           set -euo pipefail
           aio_base=$(sed -n 's/^ARG AIO_IMAGE=//p' overlays/aiostreams/Dockerfile)
           tracker_base=$(sed -n '1s/^FROM //p' addons/trakt-watch-state/Dockerfile)
-          test -n "$aio_base" && test -n "$tracker_base"
-          for entry in "aio|overlays/aiostreams|$aio_base" "tracker|addons/trakt-watch-state|$tracker_base"; do
+          gateway_base=$(sed -n 's/^ARG GATEWAY_IMAGE=//p' services/aiostreams-admin/Dockerfile)
+          test -n "$aio_base" && test -n "$tracker_base" && test -n "$gateway_base"
+          for entry in "aio|overlays/aiostreams|$aio_base" "tracker|addons/trakt-watch-state|$tracker_base" "gateway|services/aiostreams-admin|$gateway_base"; do
             IFS='|' read -r name context base <<< "$entry"
             docker buildx build --platform linux/amd64 --provenance=false --sbom=false --load \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
@@ -45,6 +46,7 @@ jobs:
               --label "org.opencontainers.image.base.digest=${base##*@}" \
               --tag "$name:candidate" "$context"
           done
+          node scripts/check-gateway.mjs gateway:candidate
           node scripts/check-upgrade.mjs aio:candidate
           tracker_tests="$PWD/addons/trakt-watch-state"
           docker run --rm --entrypoint node \
@@ -65,7 +67,7 @@ jobs:
           set -euo pipefail
           entries=()
           repository="ghcr.io/${GITHUB_REPOSITORY,,}"
-          for name in aio tracker; do
+          for name in aio tracker gateway; do
             # Docker's image ID can be the manifest digest on the containerd store.
             config_file=$(docker image save "$name:candidate" | tar -xOf - manifest.json | jq -er '.[0].Config')
             config_file=${config_file##*/}

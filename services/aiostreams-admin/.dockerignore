@@ -2,4 +2,6 @@
 !package.json
 !package-lock.json
 !server.mjs
-!supervise.mjs
+!render-caddy.mjs
+!start-gateway.sh
+!gateway-layer.yaml

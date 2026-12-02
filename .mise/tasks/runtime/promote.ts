@@ -7,7 +7,17 @@ import { resolve } from "node:path";
 const root = resolve(import.meta.dir, "../../..");
 const [selection, source, mode, recordPath, ...extra] = Bun.argv.slice(2);
 const digest = /^sha256:[0-9a-f]{64}$/;
-const assets = { aio: "aio", trakt: "tracker" } as const;
+const assets = {
+  aio: { image: "aio", tag: "aio-prod" },
+  trakt: { image: "tracker", tag: "trakt-prod" },
+  caddy: { image: "gateway", tag: "aio-admin-ingress-v1" },
+} as const;
+
+type Component = keyof typeof assets;
+
+function isComponent(name: string | undefined): name is Component {
+  return name !== undefined && Object.hasOwn(assets, name);
+}
 
 type Container = { id: string; ref: string; configDigest: string };
 type Snapshot = { specHash: string; containers: Record<string, Container> };
@@ -16,7 +26,7 @@ type Release = { ref: string; commit: string; images: Record<string, Image> };
 type Promotion = {
   release: string;
   commit: string;
-  component: keyof typeof assets;
+  component: Component;
   image: Image;
   targetTag: string;
   previous: string;
@@ -71,9 +81,9 @@ async function verifyHTTP(health: { url: string; status: number }) {
   throw new Error(`Public health check failed for ${health.url}`);
 }
 
-function releaseImage(component: keyof typeof assets, release: string) {
+function releaseImage(component: Component, release: string) {
   if (!/^images-v[0-9][0-9.]*$/.test(release)) throw new Error("Expected an images-v release tag");
-  const asset = assets[component];
+  const asset = assets[component].image;
   const manifest: Release = JSON.parse(command([
     "gh", "release", "download", release, "--repo", "sphr2k/aiostreams",
     "--pattern", "runtime-images.json", "--output", "-",
@@ -96,7 +106,7 @@ function releaseImage(component: keyof typeof assets, release: string) {
 function rollbackImage(file: string) {
   const record: Promotion = JSON.parse(readFileSync(file, "utf8"));
   const { component, targetTag, previous, before, image } = record;
-  if (component !== "aio" && component !== "trakt") throw new Error("Invalid rollback component");
+  if (!isComponent(component)) throw new Error("Invalid rollback component");
   const scope = `${targetTag.slice(0, targetTag.lastIndexOf(":"))}@`;
   const old = before.containers[component];
   if (
@@ -115,11 +125,11 @@ function rollbackImage(file: string) {
 async function main() {
   if (
     !source ||
-    (selection !== "aio" && selection !== "trakt" && selection !== "--rollback") ||
+    (!isComponent(selection) && selection !== "--rollback") ||
     (mode !== undefined && (mode !== "--apply" || !recordPath)) ||
     extra.length > 0
   ) {
-    throw new Error("Usage: mise run runtime:promote {<aio|trakt> <images-release-tag>|--rollback <record.json>} [--apply <record.json>]");
+    throw new Error("Usage: mise run runtime:promote {<aio|trakt|caddy> <images-release-tag>|--rollback <record.json>} [--apply <record.json>]");
   }
   const requested = selection === "--rollback" ? rollbackImage(source) : releaseImage(selection, source);
   const { component, image } = requested;
@@ -127,7 +137,7 @@ async function main() {
   const target: Target = JSON.parse(command(["scripts/tofu-flux", "output", "-json", "runtime_rollout_target"]));
   const before = flux("inspect", target);
   const old = before.containers[component];
-  const rollingTag = component === "aio" ? "aio-prod" : "trakt-prod";
+  const rollingTag = assets[component].tag;
   if (!old || !old.ref.endsWith(`:${rollingTag}`)) {
     throw new Error(`Flux is not using the expected rolling tag for ${component}`);
   }
@@ -157,7 +167,8 @@ async function main() {
     if (inspectManifest(old.ref) !== image.configDigest) throw new Error("Registry does not serve the promoted digest");
   }
   const after = flux("redeploy", { ...target, before, component, configDigest: image.configDigest });
-  await verifyHTTP(target.health[component]);
+  const checks = component === "caddy" ? [target.health.aio, target.health.trakt] : [target.health[component]];
+  await Promise.all(checks.map(verifyHTTP));
   writeFileSync(path, JSON.stringify({ ...report, after, status: "verified" }, null, 2) + "\n");
   console.log(`Verified ${component} at ${image.configDigest} with Flux spec ${after.specHash}.`);
 }
