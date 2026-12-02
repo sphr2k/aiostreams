@@ -3,7 +3,7 @@
 AIOStreams reads seen movies and episodes from Trakt and reports completed
 playback and manual played/unplayed marks back over the public `watch_state`
 v2 protocol. The tracker uses IMDb IDs and numbered episodes, as Cinemeta
-does. Each completed playback can add a separate Trakt history entry.
+does. Completed playback can add a separate Trakt history entry per minute.
 Manual watched marks are idempotent. Unplaying a title removes its Trakt
 history entries. AIOStreams receives the latest watched timestamp per video.
 
@@ -118,7 +118,7 @@ doppler run -p aiostreams -c prd -- node addons/trakt-watch-state/reconcile.mjs 
 
 Append the selected IMDb movie or episode IDs from the preview to deliver
 them. The script rechecks the Trakt snapshot and preserves the recorded
-playback time. Imports and undated local rows are excluded.
+playback time at Trakt's minute precision. Imports and undated local rows are excluded.
 
 ## Watched snapshot and diagnostics
 

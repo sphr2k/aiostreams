@@ -146,9 +146,10 @@ test('syncs Trakt watch state, refreshes OAuth, and isolates two profiles', asyn
         const episode = body.shows[0].seasons[0].episodes[0];
         if (existsSync(join(process.env.DATA_DIR, 'retryable-write'))) return reply({}, 503);
         const dates = episodes.get(episode.number) ?? [];
+        assert.equal(Date.parse(episode.watched_at) % 60000, 0, 'Trakt stores history at minute precision');
         assert.ok(!dates.includes(episode.watched_at), 'history must not get a duplicate timestamp');
         episodes.set(episode.number, [...dates, episode.watched_at]);
-        if (episode.number === 6) assert.equal(episode.watched_at, '2024-01-06T00:00:00.000Z');
+        if (episode.number === 6) assert.equal(episode.watched_at, '2024-01-06T05:45:00.000Z');
         return reply({ added: { episodes: 1 }, not_found: {} });
       }
       if (url.pathname === '/sync/history/remove') {
@@ -278,13 +279,14 @@ test('syncs Trakt watch state, refreshes OAuth, and isolates two profiles', asyn
       body: JSON.stringify({ at: Math.floor(Date.now() / 1000), ...payload }),
     });
     const event = { id: 'episode-stop', metaId: 'tt456', season: 2, episode: 5, event: 'stop', played: true };
+    const completed = { ...event, at: Math.floor(Date.now() / 60000) * 60 - 43 };
     writeFileSync(join(directory, 'retryable-write'), '');
-    assert.ok((await push('series', 'tt456:2:5', event)).status >= 500);
+    assert.ok((await push('series', 'tt456:2:5', completed)).status >= 500);
     assert.equal(Number((await readRows("SELECT count(*) AS n FROM trakt_tracker_delivered WHERE id = 'episode-stop'"))[0].n), 0);
     rmSync(join(directory, 'retryable-write'));
     await delay(1100);
-    assert.equal((await push('series', 'tt456:2:5', event)).status, 204);
-    assert.equal((await push('series', 'tt456:2:5', event)).status, 204);
+    assert.equal((await push('series', 'tt456:2:5', completed)).status, 204);
+    assert.equal((await push('series', 'tt456:2:5', completed)).status, 204);
     assert.deepEqual((await (await pull(first.version)).json()).watched.episodes, ['tt456:2:2', 'tt456:2:3', 'tt456:2:4', 'tt456:2:5']);
     await delay(1100);
     assert.equal((await push('movie', 'tt123', { id: 'remove', metaId: 'tt123', event: 'unplayed' })).status, 204);
@@ -300,7 +302,7 @@ test('syncs Trakt watch state, refreshes OAuth, and isolates two profiles', asyn
     )`);
     const seed = local.prepare("INSERT INTO watch_state VALUES (?, '', ?, 1, ?, 'tt456', 'episode', 2, ?, ?)");
     seed.run('primary', 'local', 'already-watched', 3, Date.UTC(2024, 0, 3));
-    seed.run('primary', 'local', 'before-connection', 6, Date.UTC(2024, 0, 6));
+    seed.run('primary', 'local', 'before-connection', 6, Date.UTC(2024, 0, 6, 5, 45, 37));
     seed.run('primary', 'import', 'imported', 7, Date.UTC(2024, 0, 7));
     seed.run('primary', 'local', 'undated', 8, null);
     seed.run('secondary', 'local', 'different-profile', 9, Date.UTC(2024, 0, 9));
@@ -321,13 +323,13 @@ test('syncs Trakt watch state, refreshes OAuth, and isolates two profiles', asyn
       AIOSTREAMS_PROFILE_JAN_JSON: '{"uuid":"primary"}', TRAKT_PROFILE_KEYS_JSON: JSON.stringify({ jan: key }),
     } })).stdout.trim();
     assert.deepEqual(JSON.parse(await reconcile()), [
-      { id: 'tt456:2:6', playedAt: '2024-01-06T00:00:00.000Z' },
+      { id: 'tt456:2:6', playedAt: '2024-01-06T05:45:37.000Z' },
     ]);
     assert.match(await reconcile('tt456:2:6'), /delivered/);
     assert.match(await reconcile('tt456:2:6'), /already watched in Trakt/);
     assert.deepEqual(JSON.parse(await reconcile()), []);
     const synced = await (await pull()).json();
-    assert.equal(synced.watched.watchedAt['tt456:2:6'], Date.UTC(2024, 0, 6));
+    assert.equal(synced.watched.watchedAt['tt456:2:6'], Date.UTC(2024, 0, 6, 5, 45));
     assert.deepEqual(synced.watched.episodes, ['tt456:2:2', 'tt456:2:3', 'tt456:2:4', 'tt456:2:5', 'tt456:2:6']);
     assert.deepEqual(await (await pull(synced.version)).json(), { version: synced.version, ...emptyExtras });
     const [{ n }] = await readRows("SELECT count(*) AS n FROM trakt_tracker_delivered WHERE id = 'episode-stop'");
@@ -346,11 +348,12 @@ test('syncs Trakt watch state, refreshes OAuth, and isolates two profiles', asyn
     assert.equal(paused.version, synced.version);
     await send('series', 'tt456:2:5', { ...progress, event: 'start', id: 'rewatch-start' });
     assert.deepEqual((await (await pull(synced.version)).json()).items, []);
-    const rewatch = { ...event, id: 'rewatch-stop', at: Math.floor(Date.now() / 1000) + 1 };
+    const rewatchMinute = Math.floor(Date.now() / 60000) * 60000 + 60000;
+    const rewatch = { ...event, id: 'rewatch-stop', at: rewatchMinute / 1000 + 17 };
     await send('series', 'tt456:2:5', rewatch);
-    assert.equal((await push('series', 'tt456:2:5', { ...rewatch, id: 'retried-rewatch' })).status, 204);
+    assert.equal((await push('series', 'tt456:2:5', { ...rewatch, id: 'retried-rewatch', at: rewatch.at + 15 })).status, 204);
     const rewound = await (await pull(synced.version)).json();
-    assert.equal(rewound.watched.watchedAt['tt456:2:5'], rewatch.at * 1000);
+    assert.equal(rewound.watched.watchedAt['tt456:2:5'], rewatchMinute);
     assert.deepEqual(rewound.watched.episodes, synced.watched.episodes);
 
     const favorite = { scope: 'movie', metaId: 'tt123' };

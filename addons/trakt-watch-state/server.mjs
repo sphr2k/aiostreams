@@ -601,10 +601,11 @@ async function traktWriteFor(event, scope, imdb, title, token) {
   if (event.event === 'unplayed') {
     return watched.has(title) ? { path: '/sync/history/remove', body: payload() } : undefined;
   }
-  // A manual mark is idempotent. A completed playback adds a rewatch once,
-  // including a retry after Trakt accepted it but before the event was saved.
-  if (watched.has(title) && (event.event === 'played' || watched.get(title) >= event.at * 1000)) return;
-  return { path: '/sync/history', body: payload({ watched_at: new Date(event.at * 1000).toISOString() }) };
+  // Trakt stores history at minute precision. Compare the same timestamp we
+  // send so a retry after a successful write can detect it before dedup state is saved.
+  const watchedAt = Math.floor(event.at / 60) * 60_000;
+  if (watched.has(title) && (event.event === 'played' || watched.get(title) >= watchedAt)) return;
+  return { path: '/sync/history', body: payload({ watched_at: new Date(watchedAt).toISOString() }) };
 }
 
 async function readEvent(request) {
