@@ -18,3 +18,13 @@ services:
       PORT: "8790"
     on-success: restart
     on-failure: restart
+  epg-refresh:
+    override: replace
+    startup: enabled
+    command: >-
+      /usr/bin/env -u AIOSTREAMS_AUTH -u CF_ACCESS_ISSUER -u CF_ACCESS_AUDIENCE
+      /usr/local/bin/node --max-old-space-size=48 /app/epg-refresh.mjs
+    user-id: 1001
+    group-id: 1001
+    on-success: restart
+    on-failure: restart

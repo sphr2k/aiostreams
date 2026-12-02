@@ -17,7 +17,7 @@ RUN --mount=type=bind,from=pebble-release,source=/pebble.tar.gz,target=/tmp/pebb
     && install -d -m 0700 /var/lib/pebble /var/lib/pebble/layers
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server.mjs render-caddy.mjs ./
+COPY server.mjs render-caddy.mjs epg-refresh.mjs ./
 COPY --chmod=0755 start-gateway.sh ./
 COPY gateway-layer.yaml /var/lib/pebble/layers/001-gateway.yaml
 ENV PEBBLE=/var/lib/pebble

@@ -3,5 +3,6 @@
 !package-lock.json
 !server.mjs
 !render-caddy.mjs
+!epg-refresh.mjs
 !start-gateway.sh
 !gateway-layer.yaml
