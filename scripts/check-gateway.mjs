@@ -92,7 +92,7 @@ try {
   assert.equal(await status(trakt + '/oauth/callback'), 400);
   assert.equal(await status(app + '/api/v1/auth/login', { method: 'POST' }), 404);
   assert.equal(await status(settings, { headers: { 'Cf-Access-Jwt-Assertion': 'bad.jwt.value' } }), 401);
-  const addon = app + '/addons/public-tv';
+  const addon = app + '/builtins/public-tv';
   await until('public EPG addon', async () => await status(addon + '/manifest.json') === 200);
   const date = new Date().toISOString().slice(0, 10);
   const guide = await fetch(addon + '/catalog/tv/publicde/date=' + date + '.json');
@@ -101,7 +101,7 @@ try {
   assert.deepEqual(metasDetailed.map(meta => meta.videos[0].title), ['Das Erste – Vorschau', 'ZDF – Vorschau']);
   assert(metasDetailed.every(meta => meta.logo && meta.videos[0].thumbnail));
   assert.equal(await status(addon + '/stream/tv/publicde-zdf.json'), 200);
-  assert.equal(await status(trakt + '/addons/public-tv/manifest.json'), 400);
+  assert.equal(await status(trakt + '/builtins/public-tv/manifest.json'), 400);
   const before = processes(gateway);
   assert.equal(before.caddy.hasAuth, false);
   assert.equal(before.admin.uid, 1000);

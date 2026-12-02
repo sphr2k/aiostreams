@@ -8,7 +8,7 @@ if (!config.startsWith(publicListener)) throw new Error('Unexpected public Caddy
 const publicRoutes = [
   ' @password_login path_regexp password_login (?i)^/+api/+v1/+auth/+login/*$',
   ' respond @password_login 404',
-  ' handle_path /addons/public-tv/* {',
+  ' handle_path /builtins/public-tv/* {',
   '  header Access-Control-Allow-Origin "*"',
   '  root * /data/epg/current',
   '  file_server',

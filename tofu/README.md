@@ -90,7 +90,8 @@ time. Keep the rollout record for rollback, including if verification fails
 after the tag moves.
 
 The gateway also serves the two-channel live TV addon at
-`/addons/public-tv/manifest.json` on the AIOStreams origin. Its Pebble
+`/builtins/public-tv/manifest.json` on the AIOStreams origin, under the
+prefix AIOStreams allows for local addons. Its Pebble
 service refreshes the XMLTV guide at startup and every six hours. Caddy
 serves the most recent validated guide from the gateway's existing
 `/data` mount. The channel streams are loaded from the broadcasters.
