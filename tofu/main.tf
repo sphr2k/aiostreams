@@ -4,11 +4,11 @@ terraform {
   required_providers {
     flux = {
       source  = "local/flux"
-      version = "0.5.14"
+      version = "0.5.16"
     }
     aiostreams = {
       source  = "local/aiostreams"
-      version = "0.5.14"
+      version = "0.5.16"
     }
     doppler = {
       source  = "DopplerHQ/doppler"
@@ -27,13 +27,17 @@ variable "flux_update_budget_usd" {
   default     = null
 }
 
-provider "flux" {
+locals {
   # ArcaneOS presents a self-signed node certificate on API port + 1.
   node_tls_fingerprints = {
     "80.208.17.24:16158" = "57EABFBCB3B3CF9487F022B339BB8ED820424A031204ED46C77CB7FE223CDFB3"
   }
-  journal_bucket   = "aiostreams-tofu-state"
-  journal_endpoint = "https://456d2dfa5fb8925920dcfc42d77b3604.r2.cloudflarestorage.com"
+}
+
+provider "flux" {
+  node_tls_fingerprints = local.node_tls_fingerprints
+  journal_bucket        = "aiostreams-tofu-state"
+  journal_endpoint      = "https://456d2dfa5fb8925920dcfc42d77b3604.r2.cloudflarestorage.com"
 }
 
 data "doppler_secrets" "eweka" {
@@ -157,7 +161,7 @@ resource "cloudflare_dns_record" "stream" {
     temporary_trakt = local.ingress.trakt
   }
 
-  zone_id = "a5f29bb1bd1d8365ac88bb620d93bf26"
+  zone_id = local.dns_zone
   name    = each.value.domain
   type    = "CNAME"
   content = "${flux_service.stream.name}_${each.value.public_port}.app.runonflux.io"
@@ -169,30 +173,23 @@ resource "cloudflare_dns_record" "stream" {
   }
 }
 
-resource "aiostreams_profile_preset" "newznab" {
-  for_each = toset(["jan", "menno"])
-
-  base_url = local.app_origin
-  profile  = each.key
-  kind     = "newznab"
-
-  depends_on = [flux_service.stream, cloudflare_dns_record.stream]
-}
-
-resource "aiostreams_profile_preset" "trakt" {
-  base_url       = local.app_origin
-  profile        = "jan"
-  kind           = "trakt"
-  tracker_origin = local.trakt_origin
-  trakt_list_ids = var.jan_trakt_list_ids
-
-  depends_on = [flux_service.stream, cloudflare_dns_record.stream]
-}
-
 output "deployment" {
   value = {
     active_hash       = flux_service.stream.active_hash
     running_instances = flux_service.stream.running_instances
     expires_at_block  = flux_service.stream.expires_at_block
+  }
+}
+
+output "runtime_rollout_target" {
+  description = "Deployment and pinned node endpoints for digest-based image promotion."
+  value = {
+    app                   = flux_service.stream.name
+    node_tls_fingerprints = local.node_tls_fingerprints
+    components            = [for container in flux_service.stream.containers : container.name]
+    health = {
+      aio   = { url = local.app_origin, status = 200 }
+      trakt = { url = "${local.trakt_origin}/oauth/callback", status = 400 }
+    }
   }
 }

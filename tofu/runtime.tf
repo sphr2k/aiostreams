@@ -11,7 +11,7 @@ resource "aiostreams_runtime_setting" "usenet_providers" {
   key        = "usenet.providers"
   value_json = jsonencode(local.usenet_providers)
 
-  depends_on = [flux_service.stream]
+  depends_on = [cloudflare_dns_record.stream, cloudflare_workers_route.aiostreams_admin]
 }
 
 variable "aiostreams_runtime_tmdb_api_key" {
@@ -28,7 +28,7 @@ resource "aiostreams_runtime_setting" "tmdb_api_key" {
   key        = "metadata.tmdb.apiKey"
   value_json = jsonencode(var.aiostreams_runtime_tmdb_api_key)
 
-  depends_on = [flux_service.stream]
+  depends_on = [cloudflare_dns_record.stream, cloudflare_workers_route.aiostreams_admin]
 }
 
 resource "cloudflare_zero_trust_access_application" "aiostreams_oidc" {
@@ -74,6 +74,8 @@ resource "aiostreams_runtime_setting" "oidc" {
   base_url   = local.app_origin
   key        = each.key
   value_json = each.value
+
+  depends_on = [cloudflare_dns_record.stream, cloudflare_workers_route.aiostreams_admin]
 }
 
 resource "aiostreams_runtime_setting" "oidc_enabled" {

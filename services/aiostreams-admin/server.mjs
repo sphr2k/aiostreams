@@ -36,7 +36,9 @@ async function login() {
   });
   const { data } = await response.json();
   const result = response.headers.getSetCookie().find(line => line.startsWith('aiostreams.session='))?.split(';', 1)[0];
-  if (!response.ok || !data?.isAdmin || !result) throw new Error('AIOStreams admin login failed');
+  if (!response.ok || !data?.isAdmin || !result) {
+    throw Object.assign(new Error('AIOStreams admin login failed'), { code: 'ADMIN_LOGIN', status: response.status });
+  }
   return result;
 }
 
@@ -60,7 +62,7 @@ async function callUpstream(path, method, body) {
   }
 }
 
-createServer(async (request, response) => {
+export const server = createServer(async (request, response) => {
   const { url, method } = request;
   if (!allowed.has(`${method} ${url}`)) return send(response, 404);
   try {
@@ -100,7 +102,10 @@ createServer(async (request, response) => {
     }
     const result = await callUpstream(url, method, body);
     send(response, result.status, await result.text());
-  } catch {
+  } catch (error) {
+    console.warn('AIOStreams dashboard upstream failed', {
+      method, path: url, status: error.status, code: error.cause?.code ?? error.code ?? error.name,
+    });
     send(response, 502);
   }
 }).listen(Number(PORT), '127.0.0.1');

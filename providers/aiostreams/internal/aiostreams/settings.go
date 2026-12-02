@@ -48,9 +48,9 @@ func (runtimeSetting) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 }
 
 type dashboardSession struct {
-	base                     *url.URL
-	http                     *http.Client
-	serviceID, serviceSecret string
+	base      *url.URL
+	http      *http.Client
+	assertion string
 }
 
 var dashboardSessions = struct {
@@ -76,7 +76,9 @@ func dashboardLogin(ctx context.Context, origin string) (dashboardSession, error
 		if id == "" || secret == "" {
 			return dashboardSession{}, fmt.Errorf("AIOStreams Access service credentials are missing")
 		}
-		return dashboardSession{base: base, http: client, serviceID: id, serviceSecret: secret}, nil
+		return cacheDashboardSession("access:"+base.String()+"|"+id, func() (dashboardSession, error) {
+			return accessDashboardLogin(ctx, base, id, secret, client)
+		})
 	}
 	base, err := parseOrigin(origin)
 	if err != nil {
@@ -96,28 +98,74 @@ func dashboardLogin(ctx context.Context, origin string) (dashboardSession, error
 	if username == "" || password == "" {
 		return dashboardSession{}, fmt.Errorf("AIOStreams dashboard credentials are missing")
 	}
+	return cacheDashboardSession("local:"+base.String()+"|"+username, func() (dashboardSession, error) {
+		jar, _ := cookiejar.New(nil)
+		httpClient := *client
+		httpClient.Jar = jar
+		session := dashboardSession{base: base, http: &httpClient}
+		var login struct{ IsAdmin bool }
+		if err := session.request(ctx, http.MethodPost, "/api/v1/auth/login", object{"username": username, "password": password}, &login); err != nil {
+			return dashboardSession{}, err
+		}
+		if !login.IsAdmin {
+			return dashboardSession{}, fmt.Errorf("AIOStreams dashboard requires an administrator")
+		}
+		return session, nil
+	})
+}
+
+func cacheDashboardSession(key string, login func() (dashboardSession, error)) (dashboardSession, error) {
 	dashboardSessions.Lock()
 	defer dashboardSessions.Unlock()
-	if cached := dashboardSessions.entries[base.String()]; time.Now().Before(cached.expires) {
+	if cached := dashboardSessions.entries[key]; time.Now().Before(cached.expires) {
 		return cached.session, nil
 	}
-	jar, _ := cookiejar.New(nil)
-	httpClient := *client
-	httpClient.Jar = jar
-	session := dashboardSession{base: base, http: &httpClient}
-	var login struct{ IsAdmin bool }
-	err = session.request(ctx, http.MethodPost, "/api/v1/auth/login", object{"username": username, "password": password}, &login)
+	session, err := login()
 	if err != nil {
 		return dashboardSession{}, err
 	}
-	if !login.IsAdmin {
-		return dashboardSession{}, fmt.Errorf("AIOStreams dashboard requires an administrator")
-	}
-	dashboardSessions.entries[base.String()] = struct {
+	dashboardSessions.entries[key] = struct {
 		session dashboardSession
 		expires time.Time
 	}{session, time.Now().Add(time.Minute)}
 	return session, nil
+}
+
+func accessDashboardLogin(ctx context.Context, access *url.URL, id, secret string, httpClient *http.Client) (dashboardSession, error) {
+	if access.Scheme != "https" {
+		return dashboardSession{}, fmt.Errorf("the AIOStreams Access origin must use HTTPS")
+	}
+	endpoint := access.ResolveReference(&url.URL{Path: "/api/v1/dashboard/authorize"})
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
+	if err != nil {
+		return dashboardSession{}, fmt.Errorf("cannot construct the AIOStreams Access request")
+	}
+	req.Header.Set("CF-Access-Client-Id", id)
+	req.Header.Set("CF-Access-Client-Secret", secret)
+	res, err := httpClient.Do(req)
+	if err != nil {
+		return dashboardSession{}, fmt.Errorf("AIOStreams Access request failed")
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return dashboardSession{}, fmt.Errorf("AIOStreams Access returned HTTP %d", res.StatusCode)
+	}
+	var assertion string
+	for _, cookie := range res.Cookies() {
+		if cookie.Name == "CF_Authorization" {
+			assertion = cookie.Value
+			break
+		}
+	}
+	var result struct{ Origin string }
+	if assertion == "" || json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&result) != nil {
+		return dashboardSession{}, fmt.Errorf("AIOStreams Access did not provide an assertion and dashboard origin")
+	}
+	base, err := parseOrigin(result.Origin)
+	if err != nil || base.Scheme != "https" {
+		return dashboardSession{}, fmt.Errorf("AIOStreams Access returned an invalid HTTPS dashboard origin")
+	}
+	return dashboardSession{base: base, http: httpClient, assertion: assertion}, nil
 }
 
 func (s dashboardSession) request(ctx context.Context, method, path string, body any, out any) error {
@@ -135,9 +183,8 @@ func (s dashboardSession) request(ctx context.Context, method, path string, body
 	}
 	req.Header.Set("Origin", s.base.Scheme+"://"+s.base.Host)
 	req.Header.Set("Content-Type", "application/json")
-	if s.serviceID != "" {
-		req.Header.Set("CF-Access-Client-Id", s.serviceID)
-		req.Header.Set("CF-Access-Client-Secret", s.serviceSecret)
+	if s.assertion != "" {
+		req.Header.Set("Cf-Access-Jwt-Assertion", s.assertion)
 	}
 	res, err := s.http.Do(req)
 	if err != nil {

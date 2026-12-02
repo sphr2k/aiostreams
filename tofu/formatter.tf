@@ -4,4 +4,6 @@ resource "aiostreams_profile_formatter" "stream_name" {
   base_url      = local.app_origin
   profile       = each.key
   name_template = "{?{stream.resolution} · ?}{stream.quality::exists[\"{stream.quality}\"||\"Stream\"]}{? · {stream.visualTags::join(' / ')}?}{? · {stream.audioTags::join(' / ')}?}{? · {stream.languageCodes::join(' / ')}?}{? · {stream.releaseGroup}?}"
+
+  depends_on = [cloudflare_dns_record.stream]
 }

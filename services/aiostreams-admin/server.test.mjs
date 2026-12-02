@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 
-test('only signed Access requests can reach the limited settings API', async () => {
+test('only signed Access requests can reach the limited settings API', async (t) => {
   const { privateKey, publicKey } = await generateKeyPair('RS256');
   const key = { ...await exportJWK(publicKey), kid: 'test', alg: 'RS256' };
   const socket = createServer().listen(0, '127.0.0.1');
@@ -13,6 +13,7 @@ test('only signed Access requests can reach the limited settings API', async () 
   await new Promise(resolve => socket.close(resolve));
 
   const fetchHTTP = globalThis.fetch;
+  t.after(() => { globalThis.fetch = fetchHTTP; });
   let loginCount = 0;
   let settingsCount = 0;
   globalThis.fetch = async (url, options) => {
@@ -36,7 +37,9 @@ test('only signed Access requests can reach the limited settings API', async () 
     CF_ACCESS_ISSUER: 'https://issuer.example',
     PORT: String(port),
   });
-  await import('./server.mjs');
+  const { server } = await import('./server.mjs');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  if (!server.listening) await once(server, 'listening');
   const settings = '/api/v1/dashboard/settings';
   const base = 'http://127.0.0.1:' + port;
   const jwt = audience => new SignJWT({})
@@ -56,5 +59,4 @@ test('only signed Access requests can reach the limited settings API', async () 
   assert.equal((await request(settings, token)).status, 200);
   assert.equal(loginCount, 1);
   assert.equal(settingsCount, 2);
-  globalThis.fetch = fetchHTTP;
 });

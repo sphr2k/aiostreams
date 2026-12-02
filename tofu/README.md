@@ -66,30 +66,33 @@ can confirm the service has disappeared before dropping the state entry.
 ## AIOStreams and tracker image rollouts
 
 The Flux spec uses the stable `aio-prod` tag for AIOStreams and `trakt-prod`
-for the tracker.
-Publish immutable release tags in CI and record the
-currently deployed digest before moving `trakt-prod` to a new digest.
-With the spec pointing at `trakt-prod`, subsequent image rollouts leave the
-spec reference unchanged and use no spec-update quota.
+for the tracker. CI publishes immutable image references and tested config
+digests in each `images-v*` release's `runtime-images.json`.
 
-After moving a tag, trigger a soft redeploy of the corresponding component on
-its running node through the owner-authenticated FluxOS API at
-`/apps/redeploycomponent/<app>/<component>/false`. Use the verified node
-HTTPS connection described above. Check the running container's digest
-against the intended release and verify that the service answers. To roll
-back, move `trakt-prod` to the previous digest, repeat the soft redeploy,
-and verify the running digest again.
+Use the promotion task from an operator machine with Docker registry and
+GitHub access. Omit `--apply` to check the release and inspect the deployed
+digests. For an apply, use a fresh path for the rollout record.
+
+```sh
+doppler run -p aiostreams -c prd -- mise run runtime:promote trakt images-v2026.12.01.3
+doppler run -p aiostreams -c prd -- mise run runtime:promote trakt images-v2026.12.01.3 --apply rollout.json
+doppler run -p aiostreams -c prd -- mise run runtime:promote --rollback rollout.json --apply rollback.json
+```
+
+The task records the previous immutable reference before moving the tag.
+It calls the owner-authenticated soft-redeploy route on the pinned Flux node,
+then verifies the running digest, public ingress, sibling containers and
+published spec hash. Rollouts use one running instance and leave the Flux spec
+reference unchanged, so they use no spec-update quota. Run one promotion at a
+time. Keep the rollout record for rollback, including if verification fails
+after the tag moves.
 
 FluxOS also checks tags automatically, every six hours by default. FluxOS
 v8.25.0 documents the route in its
 [router](https://github.com/RunOnFlux/flux/blob/v8.25.0/ZelBack/src/routes.js#L1083-L1087)
 and covers image updates in its
 [Enterprise integration test](https://github.com/RunOnFlux/flux/blob/v8.25.0/test-infra/runner/tests/20-image-update-redeploy.js#L201-L224).
-The targeted call was verified live on `aiostreams14` for both components
-with their current image digests. Each call recreated only the selected
-container and left the published spec unchanged. AIOStreams briefly returned
-HTTP 502 while its container was starting. A rollout to a different digest
-under the same tag still needs live verification.
+AIOStreams can briefly return HTTP 502 while its single container starts.
 
 ## Usenet and profiles
 
@@ -107,6 +110,12 @@ missing. Changing its profile, API origin or preset kind requires replacement. T
 `If-Match` and fails closed if the AIOStreams API lacks revision support.
 The deployed AIOStreams image provides that check in the database update.
 The provider never creates or removes the underlying user.
+
+The registry in [profiles.tf](profiles.tf) holds the shared subtitle and
+language defaults and each profile's Newznab, Trakt, Cinemeta, formatter and
+stream preferences. A profile can override the shared defaults. The provider
+manages the configured filters and global sort only. An omitted preference
+stays unmanaged. An empty list clears it.
 
 For an adoption or verification run that must not send writes, export
 `FLUX_READ_ONLY=1` and `AIOSTREAMS_READ_ONLY=1` when invoking the launcher.
@@ -128,11 +137,9 @@ sensitive in OpenTofu and stored in the private R2 state.
 
 OpenTofu creates a Cloudflare Access OIDC client with PKCE and restricts it to
 the Jan Access group and the configured email address. AIOStreams uses that
-email as the SSO username and explicitly grants it admin access. The provider
-uses the existing local login from `AIOSTREAMS_AUTH`. Set
-`AIOSTREAMS_ADMIN_USERNAME` to select an administrator if the first entry
-lacks that role. OpenTofu sets the connection and permissions before enabling
-OIDC. These changes do not use Flux spec update quota.
+email as the SSO username and explicitly grants it admin access. OpenTofu sets
+the connection and permissions before enabling OIDC. These changes do not use
+Flux spec update quota.
 
 TMDB and Eweka were copied from the running environment into the AIOStreams
 database before removing the env overrides. The launcher passes the existing
@@ -141,16 +148,18 @@ API for `usenet.providers` and verifies whether its masked passwords are set.
 
 ## Admin sidecar
 
-The sidecar runs inside the Caddy container and serves the proxied ingress
-`aio-admin.janw.eu`. This preserves the Flux component count and resource
-allocations. The provider applies only within the configured update budget.
-
-The sidecar validates Cloudflare's signed token against the Access issuer and
-application audience, then forwards the settings and Usenet configuration
-routes to AIOStreams with an internal admin session. OpenTofu uses
+The sidecar runs inside the Caddy container on the Flux admin port. OpenTofu uses
 `AIOSTREAMS_ADMIN_ORIGIN`, `AIOSTREAMS_CF_ACCESS_CLIENT_ID` and
 `AIOSTREAMS_CF_ACCESS_CLIENT_SECRET` from Doppler. Their source is the
 sensitive `aiostreams_admin_service_credentials` output.
+
+The provider calls `aio-admin.janw.eu/api/v1/dashboard/authorize` to obtain
+the `CF_Authorization` cookie issued by Cloudflare Access. The Worker returns
+the generated Flux HTTPS origin, which already has a valid certificate.
+The provider sends just the signed assertion to that origin. The sidecar
+validates its signature, issuer and audience before forwarding the limited
+settings and Usenet requests with an internal AIOStreams admin session.
+
 The ingress image blocks the password endpoint at the public and direct Flux
 ingress. The sidecar's internal password login still depends on
 `oidc.allowLocalLogin`. The Flux spec uses `aio-admin-ingress-v1` as the

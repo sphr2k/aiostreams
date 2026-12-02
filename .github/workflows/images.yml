@@ -22,12 +22,14 @@ jobs:
         with:
           node-version: '24'
       - uses: docker/setup-buildx-action@v3
-      - name: Test tracker and overlays
+      - name: Test tracker, overlays and admin ingress
         run: |
           npm ci --prefix addons/trakt-watch-state
           npm ci --prefix overlays/aiostreams
+          npm ci --prefix services/aiostreams-admin
           npm --prefix addons/trakt-watch-state test
           node --test overlays/aiostreams/overlays.test.mjs
+          node --test services/aiostreams-admin/*.test.mjs
       - name: Build and verify runtime candidates
         shell: bash
         run: |
