@@ -65,7 +65,7 @@ try {
       const start = utc(now - 3600000);
       const stop = utc(now + 172800000);
       const channels = [['DasErste.de@SD', 'Das Erste'], ['ZDF.de@SD', 'ZDF'], ['arte.de@HD', 'ARTE'],
-        ['WDRFernsehen.de@Koln', 'WDR Köln']];
+        ['WDRFernsehen.de@Koln', 'WDR Köln'], ['WDRFernsehen.de@Bonn', 'WDR Bonn']];
       const entries = channels.map(([id, title]) =>
         '<channel id="' + id + '"><icon src="https://example.com/logo.png"/></channel>' +
         '<programme channel="' + id + '" start="' + start + '" stop="' + stop +
@@ -114,14 +114,18 @@ try {
   const { metasDetailed } = await guide.json();
   const withSchedule = metasDetailed.filter(meta => meta.videos.length);
   assert.deepEqual(withSchedule.map(meta => meta.videos[0].title),
-    ['Das Erste – Vorschau', 'ZDF – Vorschau', 'ARTE – Vorschau', 'WDR Köln – Vorschau']);
+    ['Das Erste – Vorschau', 'ZDF – Vorschau', 'ARTE – Vorschau', 'WDR Bonn – Vorschau']);
   assert(withSchedule.every(meta => meta.logo && meta.videos[0].thumbnail));
   assert.deepEqual(metasDetailed.find(meta => meta.id === 'publicde-kika').videos, []);
   const { metas } = await (await fetch(addon + '/catalog/tv/publicde.json')).json();
   assert.deepEqual(metas.map(meta => meta.id), metasDetailed.map(meta => meta.id));
+  assert.deepEqual(
+    metas.filter(meta => /^publicde-(mdr|ndr|rbb|swr|wdr)-/.test(meta.id)).map(meta => meta.name),
+    ['MDR Sachsen', 'NDR Hamburg', 'rbb Berlin', 'SWR Baden-Württemberg', 'WDR Bonn'],
+  );
   assert.equal(new Set(metas.map(meta => meta.id)).size, metas.length);
   assert.equal(new Set(metas.map(meta => meta.channelNumber)).size, metas.length);
-  for (const id of ['zdf', 'arte', 'wdr-koeln', 'kika']) {
+  for (const id of ['zdf', 'arte', 'wdr-bonn', 'kika']) {
     const { streams } = await (await fetch(addon + '/stream/tv/publicde-' + id + '.json')).json();
     assert.match(streams[0].url, /^https:\/\/.*\.m3u8$/);
   }
