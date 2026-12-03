@@ -241,6 +241,19 @@ router.post('/LiveStreams/Close', jf((req, res) => {
 }));`);
 }
 
+function publicJellyfinOrigin(e) {
+  const origin = e.one({
+    kind: 'function_declaration',
+    has: { field: 'name', regex: '^requestOrigin$' },
+  });
+  e.replace("const host = req.get('host');", node => `${node}
+const publicUrl = URL.parse(appConfig.bootstrap.baseUrl ?? '');
+// The configured public origin preserves HTTPS across the internal HTTP proxy.
+if (publicUrl && publicUrl.host.toLowerCase() === host?.toLowerCase()) {
+  return publicUrl.origin;
+}`, origin);
+}
+
 const overlays = {
   'user.js': profileApi,
   'users.js': profileRepository,
@@ -248,6 +261,7 @@ const overlays = {
   'watch-state.js': resume,
   'library.js': librarySort,
   'playback.js': directLivePlayback,
+  'context.js': publicJellyfinOrigin,
 };
 
 export function applyOverlay(file, source) {

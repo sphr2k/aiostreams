@@ -34,6 +34,7 @@ COPY --from=upstream /app/packages/core/dist/db/repositories/watch-state.js /fil
 COPY --from=upstream /app/packages/server/dist/routes/api/user.js /files/
 COPY --from=upstream /app/packages/server/dist/routes/jellyfin/library.js /files/
 COPY --from=upstream /app/packages/server/dist/routes/jellyfin/playback.js /files/
+COPY --from=upstream /app/packages/server/dist/routes/jellyfin/context.js /files/
 RUN node overlays.mjs /files
 
 WORKDIR /runtime/admin
@@ -61,6 +62,7 @@ COPY --from=overlay /files/watch-state.js /app/packages/core/dist/db/repositorie
 COPY --from=overlay /files/user.js /app/packages/server/dist/routes/api/user.js
 COPY --from=overlay /files/library.js /app/packages/server/dist/routes/jellyfin/library.js
 COPY --from=overlay /files/playback.js /app/packages/server/dist/routes/jellyfin/playback.js
+COPY --from=overlay /files/context.js /app/packages/server/dist/routes/jellyfin/context.js
 COPY --from=overlay /pebble/bin/pebble /usr/local/bin/pebble
 COPY --from=overlay /pebble/doc/ /usr/local/share/doc/pebble/
 COPY --from=overlay /runtime /app/runtime
