@@ -14,6 +14,8 @@ const fixture = [
   { id: 'tt0086190', type: 'movie', name: 'Beta' },
 ];
 const show = { id: 'tt0944947', type: 'series', name: 'Acceptance series' };
+const liveChannel = { id: 'live-check-channel', type: 'tv', name: 'Live HLS fixture' };
+const liveUrl = 'https://media.example/live/master.m3u8';
 const episodes = Array.from({ length: 6 }, (_, index) => ({
   id: `${show.id}:1:${index + 1}`, season: 1, episode: index + 1,
   title: `Acceptance episode ${index + 1}`, released: '2024-01-01T00:00:00Z',
@@ -35,17 +37,23 @@ const addon = createServer(async (req, res) => {
   };
   if (path === '/manifest.json') return json({
     id: 'test.watch-state', version: '1.0.0', name: 'Upgrade fixture',
-    types: ['movie', 'series'],
+    types: ['movie', 'series', 'tv'],
     resources: ['catalog', { name: 'meta', types: ['movie', 'series'], idPrefixes: ['tt'] },
+      { name: 'meta', types: ['tv'], idPrefixes: ['live-check-'] },
+      { name: 'stream', types: ['tv'], idPrefixes: ['live-check-'] },
       { name: 'watch_state', types: ['movie', 'series'], idPrefixes: ['tt'] }],
     catalogs: [{ type: 'movie', id: 'my-library', name: 'My Library', extra: [{ name: 'skip' }] },
-      { type: 'series', id: 'acceptance', name: 'Acceptance Series' }],
+      { type: 'series', id: 'acceptance', name: 'Acceptance Series' },
+      { type: 'tv', id: 'live-check', name: 'Live HLS fixture' }],
     watchState: { version: 2, push: { events: ['start', 'stop', 'played', 'watchlisted', 'unwatchlisted'] },
       pull: { watched: true, items: true, watchlist: true, ttlSeconds: 30 } },
   });
   const catalog = /^\/catalog\/movie\/my-library(?:\/skip=(\d+))?\.json$/.exec(path);
   if (catalog) return json({ metas: fixture.slice(Number(catalog[1] ?? 0), Number(catalog[1] ?? 0) + 2) });
   if (path === '/catalog/series/acceptance.json') return json({ metas: [show] });
+  if (path === '/catalog/tv/live-check.json') return json({ metas: [liveChannel] });
+  if (path === `/meta/tv/${liveChannel.id}.json`) return json({ meta: liveChannel });
+  if (path === `/stream/tv/${liveChannel.id}.json`) return json({ streams: [{ url: liveUrl }] });
   if (path === `/meta/series/${show.id}.json`) return json({ meta: { ...show, videos: episodes } });
   if (path.startsWith('/meta/movie/')) return json({ meta: fixture.find(item => path.endsWith('/' + item.id + '.json')) });
   if (path === '/watch_state/pull.json') {
@@ -109,12 +117,31 @@ try {
     sortCriteria: { global: [] },
     presets: [{ type: 'custom', enabled: true, instanceId: 'fixture', options: {
       name: 'Fixture', manifestUrl: 'http://host.docker.internal:' + addon.address().port + '/manifest.json',
-      resources: ['catalog', 'meta', 'watch_state'],
+      resources: ['catalog', 'meta', 'stream', 'watch_state'],
     } }],
   };
   const { data: { uuid } } = await request('/api/v1/user', 'POST', { config, password });
   const auth = await request('/jellyfin/Users/AuthenticateByName', 'POST', { Username: uuid, Pw: password });
   headers['X-Emby-Token'] = auth.AccessToken;
+  const { Items: channels } = await request('/jellyfin/LiveTv/Channels');
+  const channel = channels.find(item => item.Name === liveChannel.name);
+  assert.ok(channel, 'Jellyfin live channel missing');
+  const playbackPath = '/jellyfin/Items/' + channel.Id + '/PlaybackInfo';
+  const regular = (await request(playbackPath)).MediaSources[0];
+  assert.equal(regular.Path, liveUrl);
+  assert.equal(regular.LiveStreamId, undefined);
+  const opened = await request(playbackPath, 'POST', {
+    userId: auth.User.Id, autoOpenLiveStream: true, enableDirectPlay: true, enableDirectStream: true,
+  });
+  const [direct] = opened.MediaSources;
+  assert.equal(direct.Container, 'hls');
+  assert.equal(direct.Path, liveUrl);
+  assert.equal(direct.SupportsDirectPlay, true);
+  assert.equal(direct.SupportsDirectStream, false);
+  assert.equal(direct.LiveStreamId, 'direct-' + opened.PlaySessionId);
+  const closePath = '/jellyfin/LiveStreams/Close?liveStreamId=' + direct.LiveStreamId;
+  assert.equal(await request(closePath, 'POST'), undefined);
+  assert.equal(await request(closePath, 'POST'), undefined);
   const views = await request('/jellyfin/Users/' + auth.User.Id + '/Views');
   const library = views.Items.find(item => item.Name === 'My Library');
   assert.ok(library, 'Jellyfin view missing');

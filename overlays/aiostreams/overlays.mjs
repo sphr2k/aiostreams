@@ -216,7 +216,39 @@ if (sortTraktByName) {
 `);
 }
 
-const overlays = { 'user.js': profileApi, 'users.js': profileRepository, 'pull.js': watchDates, 'watch-state.js': resume, 'library.js': librarySort };
+function directLivePlayback(e) {
+  e.replace({ kind: 'import_specifier', regex: '^jfOptional$' }, 'jf, jfOptional, qb');
+  e.replace('res.json({ MediaSources: sources, PlaySessionId: memo.psid });', node => `
+if ((bodyField(req, 'AutoOpenLiveStream') ?? qb(req, 'AutoOpenLiveStream')) === true) {
+  for (const source of sources) {
+    if (!source.IsInfiniteStream || !source.IsRemote || !source.SupportsDirectPlay ||
+        source.SupportsDirectStream || source.LiveStreamId) continue;
+    const url = URL.parse(source.Path ?? '');
+    if (url && (url.protocol === 'https:' || url.protocol === 'http:') &&
+        (source.Container === 'hls' || url.pathname.toLowerCase().endsWith('.m3u8'))) {
+      // Clients expect an open stream ID even when they play HLS directly from the broadcaster.
+      source.Container = 'hls';
+      source.LiveStreamId = 'direct-' + memo.psid;
+    }
+  }
+}
+${node}`);
+  e.replace("router.post('/Items/:itemId/PlaybackInfo', jfOptional(playbackInfo));", node => `${node}
+router.post('/LiveStreams/Close', jf((req, res) => {
+  // Direct HLS opens no tuner, transcoder or proxy on this server.
+  const id = qs(req, 'LiveStreamId');
+  res.sendStatus(/^direct-[0-9a-f]{32}$/.test(id ?? '') ? 204 : 404);
+}));`);
+}
+
+const overlays = {
+  'user.js': profileApi,
+  'users.js': profileRepository,
+  'pull.js': watchDates,
+  'watch-state.js': resume,
+  'library.js': librarySort,
+  'playback.js': directLivePlayback,
+};
 
 export function applyOverlay(file, source) {
   const apply = overlays[file];
