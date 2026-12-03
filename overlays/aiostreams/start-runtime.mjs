@@ -11,6 +11,7 @@ switch (process.argv[2]) {
     process.execve(process.execPath, [process.execPath, '--max-old-space-size=48', `${runtime}/aiotv/server.mjs`], {
       AIOTV_DATA_DIR: aiotvData,
       DOTNET_ROOT: `${runtime}/dotnet`,
+      HOME: aiotvData,
       LD_LIBRARY_PATH: `${runtime}/icu`,
       SSL_CERT_FILE: '/etc/ssl/certs/ca-certificates.crt',
       ...(EPG_SOURCE_URL ? { EPG_SOURCE_URL } : {}),
