@@ -95,9 +95,8 @@ try {
   const settings = admin + '/api/v1/dashboard/settings';
   const publicInfo = app + '/jellyfin/System/Info/Public';
   await until('gateway listeners', async () => await status(publicInfo) === 200 && await status(settings) === 401, 150_000);
-  const discovery = await fetch(publicInfo, { headers: { Host: 'streams.example' } });
-  assert.equal(discovery.status, 200);
-  assert.equal((await discovery.json()).LocalAddress, 'https://streams.example/jellyfin');
+  const discovery = execFileSync('curl', ['-fsS', '--max-time', '5', '-H', 'Host: streams.example', publicInfo], { encoding: 'utf8' });
+  assert.equal(JSON.parse(discovery).LocalAddress, 'https://streams.example/jellyfin');
   assert.equal(docker('exec', gateway, 'cat', '/proc/1/comm'), 'caddy');
   docker('exec', gateway, 'sh', '-ec', '! command -v node && ! command -v pebble');
   assert.equal(docker('exec', aio, node, '-e', 'console.log(require("node:fs").readFileSync("/proc/1/comm", "utf8"))'), 'pebble');
