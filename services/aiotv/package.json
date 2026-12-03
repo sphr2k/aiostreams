@@ -1,0 +1,9 @@
+{
+  "name": "aiotv",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "sax": "1.6.1"
+  }
+}

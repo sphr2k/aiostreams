@@ -1,0 +1,17 @@
+summary: AIOStreams and AIOTV
+services:
+  aio:
+    override: replace
+    startup: enabled
+    command: /nodejs/bin/node /app/packages/server/dist/server.js
+    working-dir: /app
+    on-success: shutdown
+    on-failure: shutdown
+  aiotv:
+    override: replace
+    startup: enabled
+    command: /nodejs/bin/node /app/runtime/start.mjs aiotv
+    user-id: 1001
+    group-id: 1001
+    on-success: restart
+    on-failure: restart

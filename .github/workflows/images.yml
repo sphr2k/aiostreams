@@ -36,17 +36,20 @@ jobs:
           set -euo pipefail
           aio_base=$(sed -n 's/^ARG AIO_IMAGE=//p' overlays/aiostreams/Dockerfile)
           tracker_base=$(sed -n '1s/^FROM //p' addons/trakt-watch-state/Dockerfile)
-          gateway_base=$(sed -n 's/^ARG GATEWAY_IMAGE=//p' services/aiostreams-admin/Dockerfile)
+          gateway_base=$(sed -n 's/^ARG GATEWAY_IMAGE=//p' services/gateway/Dockerfile)
           test -n "$aio_base" && test -n "$tracker_base" && test -n "$gateway_base"
-          for entry in "aio|overlays/aiostreams|$aio_base" "tracker|addons/trakt-watch-state|$tracker_base" "gateway|services/aiostreams-admin|$gateway_base"; do
+          for entry in "aio|overlays/aiostreams|$aio_base" "tracker|addons/trakt-watch-state|$tracker_base" "gateway|services/gateway|$gateway_base"; do
             IFS='|' read -r name context base <<< "$entry"
+            dockerfile="$context/Dockerfile"
+            if [[ "$name" == aio ]]; then context=.; fi
             docker buildx build --platform linux/amd64 --provenance=false --sbom=false --load \
+              --file "$dockerfile" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.base.digest=${base##*@}" \
               --tag "$name:candidate" "$context"
           done
-          node scripts/check-gateway.mjs gateway:candidate
+          node scripts/check-gateway.mjs gateway:candidate aio:candidate
           node scripts/check-upgrade.mjs aio:candidate
           tracker_tests="$PWD/addons/trakt-watch-state"
           docker run --rm --entrypoint node \

@@ -89,15 +89,13 @@ reference unchanged, so they use no spec-update quota. Run one promotion at a
 time. Keep the rollout record for rollback, including if verification fails
 after the tag moves.
 
-The gateway also serves the ÖRR Live addon, including German
-public-service channels and regional variants, at
-`/addons/public-tv/manifest.json` on the Trakt origin. AIOStreams uses a
-separate origin to fetch this addon, since it forwards requests to its
-own public origin internally. The gateway's Pebble
-service refreshes the XMLTV guide at startup and every six hours. Caddy
-serves the most recent validated guide from the gateway's existing
-`/data` mount. A channel can still be played when its schedule is missing.
-The channel streams are loaded from the broadcasters.
+Caddy forwards `/addons/public-tv/manifest.json` on the Trakt origin to AIOTV
+in the AIOStreams container. This separate origin avoids AIOStreams routing
+its own public origin directly to the application. Pebble supervises AIOTV
+alongside AIOStreams and the optional Access-authenticated admin API. AIOTV
+refreshes its XMLTV guide at startup and every six hours and serves the most
+recent validated snapshot from `/app/data/aiotv`. The channels stream directly
+from the broadcasters.
 
 FluxOS also checks tags automatically, every six hours by default. FluxOS
 v8.25.0 documents the route in its
@@ -160,11 +158,11 @@ API for `usenet.providers` and verifies whether its masked passwords are set.
 
 ## Admin sidecar
 
-The gateway runs Caddy and the Admin API as separate
-[Pebble](https://github.com/canonical/pebble/tree/v1.33.3) services. Pebble is
-PID 1. It restarts the Admin API independently and shuts down the container if
-Caddy exits. The Admin API runs as an unprivileged user on loopback.
-The entrypoint accepts the original Flux command for image-only rollouts.
+Caddy forwards the admin port to the AIOStreams container on the Flux
+application network. The Admin API runs there as an unprivileged
+[Pebble](https://github.com/canonical/pebble/tree/v1.33.3) service.
+Pebble restarts it independently and shuts down the container if the main
+AIOStreams application exits.
 OpenTofu uses
 `AIOSTREAMS_ADMIN_ORIGIN`, `AIOSTREAMS_CF_ACCESS_CLIENT_ID` and
 `AIOSTREAMS_CF_ACCESS_CLIENT_SECRET` from Doppler. Their source is the
@@ -181,8 +179,7 @@ The ingress image blocks the password endpoint at the public and direct Flux
 ingress. The sidecar's internal password login still depends on
 `oidc.allowLocalLogin`. The Flux spec uses `aio-admin-ingress-v1` as the
 rolling ingress image tag. Keep immutable release tags and verify the
-running digest after moving it. The [TODO](../TODO.md) tracks the move to a
-dedicated container.
+running digest after moving it.
 
 ## Generated Flux API
 

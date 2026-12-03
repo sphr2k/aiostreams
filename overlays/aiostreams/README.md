@@ -15,10 +15,14 @@ updating the base image, run the Docker build and review any changed anchors.
 ```sh
 npm ci --prefix overlays/aiostreams
 node --test overlays/aiostreams/overlays.test.mjs
-docker buildx build --platform linux/amd64 overlays/aiostreams
+docker buildx build --platform linux/amd64 --file overlays/aiostreams/Dockerfile .
 ```
 
 ## Runtime releases and upstream upgrades
+
+Pebble runs as PID 1 in the AIOStreams container. Its layers supervise the
+AIOStreams application, AIOTV and the optional admin API. The admin API and
+AIOTV run with separate UIDs and receive only their own environment.
 
 Update the pinned `AIO_IMAGE` digest in a pull request. The **Runtime images**
 workflow builds the Linux AMD64 runtime candidates and runs the tracker contract on

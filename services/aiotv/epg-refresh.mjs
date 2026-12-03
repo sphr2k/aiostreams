@@ -8,7 +8,6 @@ import { createGunzip } from 'node:zlib';
 import sax from 'sax';
 
 const source = process.env.EPG_SOURCE_URL ?? 'https://kaimandura.github.io/epg-de/DE-MASTER.xml.gz';
-const directory = '/data/epg';
 const hour = 3_600_000;
 const day = 24 * hour;
 const channels = new Map([
@@ -137,7 +136,7 @@ async function readGuide(now) {
   });
 }
 
-async function publish(guide, now) {
+async function publish(directory, guide, now) {
   const generation = await mkdtemp(join(directory, 'guide-'));
   const current = join(directory, 'current');
   const next = join(directory, 'next');
@@ -181,16 +180,18 @@ async function publish(guide, now) {
   }
 }
 
-for (;;) {
-  const now = Date.now();
-  try {
-    const guide = await readGuide(now);
-    await publish(guide, now);
-    console.log(`EPG refreshed: ${guide.filter(item => item.rows.length).length}/${guide.length} channels with listings`);
-  } catch (error) {
-    console.error(`EPG refresh failed: ${error.message}`);
-    await delay(15 * 60_000);
-    continue;
+export async function refreshGuide(directory) {
+  for (;;) {
+    const now = Date.now();
+    try {
+      const guide = await readGuide(now);
+      await publish(directory, guide, now);
+      console.log(`EPG refreshed: ${guide.filter(item => item.rows.length).length}/${guide.length} channels with listings`);
+    } catch (error) {
+      console.error(`EPG refresh failed: ${error.message}`);
+      await delay(15 * 60_000);
+      continue;
+    }
+    await delay(6 * hour);
   }
-  await delay(6 * hour);
 }

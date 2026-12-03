@@ -88,7 +88,13 @@ resource "flux_service" "stream" {
       memory_mb   = 1600
       disk_gb     = 8
       data_path   = "/app/data"
-      environment = { BASE_URL = local.app_origin, PORT = tostring(local.app_port) }
+      environment = merge({
+        BASE_URL = local.app_origin
+        PORT     = tostring(local.app_port)
+        }, var.aiostreams_admin_sidecar_enabled ? {
+        CF_ACCESS_ISSUER   = "https://janw.cloudflareaccess.com"
+        CF_ACCESS_AUDIENCE = cloudflare_zero_trust_access_application.aiostreams_admin[0].aud
+      } : {})
       secrets = merge({
         DATABASE_URI     = "AIOSTREAMS_DATABASE_URI"
         SECRET_KEY       = "SECRET_KEY"
@@ -119,17 +125,13 @@ resource "flux_service" "stream" {
     {
       name        = "caddy"
       description = "HTTP ingress proxy"
-      image       = var.aiostreams_admin_sidecar_enabled ? "janwer/aiostreams-kyun-spike:aio-admin-ingress-v1" : "caddy:2-alpine"
+      image       = "janwer/aiostreams-kyun-spike:aio-admin-ingress-v1"
       cpu         = 0.1
       memory_mb   = 200
       disk_gb     = 1
       data_path   = "/data"
       ports       = concat([local.ingress.app, local.ingress.trakt], var.aiostreams_admin_sidecar_enabled ? [local.admin_ingress] : [])
-      command = var.aiostreams_admin_sidecar_enabled ? ["node", "/app/supervise.mjs"] : [
-        "sh", "-ec",
-        "printf \"%b\" \"$CADDY_CONFIG\" >/tmp/Caddyfile; exec caddy run --config /tmp/Caddyfile --adapter caddyfile"
-      ]
-      environment = merge({
+      environment = {
         CADDY_CONFIG = replace(templatefile("${path.module}/Caddyfile.tftpl", {
           admin_enabled    = var.aiostreams_admin_sidecar_enabled
           admin_proxy_port = local.admin_ingress.container_port
@@ -139,12 +141,7 @@ resource "flux_service" "stream" {
           app_proxy_port   = local.ingress.app.container_port
           trakt_proxy_port = local.ingress.trakt.container_port
         }), "\n", "\\n")
-        }, var.aiostreams_admin_sidecar_enabled ? {
-        AIO_ORIGIN         = "http://fluxaio_${local.app_name}:${local.app_port}"
-        CF_ACCESS_ISSUER   = "https://janw.cloudflareaccess.com"
-        CF_ACCESS_AUDIENCE = cloudflare_zero_trust_access_application.aiostreams_admin[0].aud
-      } : {})
-      secrets = var.aiostreams_admin_sidecar_enabled ? { AIOSTREAMS_AUTH = "AIOSTREAMS_AUTH" } : {}
+      }
     }
   ]
 

@@ -1,0 +1,10 @@
+summary: Access-authenticated AIOStreams administration
+services:
+  admin:
+    override: replace
+    startup: enabled
+    command: /nodejs/bin/node /app/runtime/start.mjs admin
+    user-id: 1000
+    group-id: 1000
+    on-success: restart
+    on-failure: restart

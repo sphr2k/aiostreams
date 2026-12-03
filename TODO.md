@@ -1,8 +1,7 @@
 # TODO
 
-- [ ] Move the AIOStreams admin sidecar out of the Caddy container into a fourth
-  Flux component. The shared container is a temporary workaround to keep the
-  current rollout within Flux's free-update rules.
+- [ ] Revisit a dedicated Flux component for the Admin API if it needs its own
+  resource limits. The Admin API is supervised by Pebble in the AIOStreams image.
   - On 2026-12-02 Flux quoted USD 0.99 for the four-component update, including
     with the same total CPU, RAM and disk. The approved update budget is USD 0.
     The implementation is prepared on [codex/dedicated-admin-sidecar](https://github.com/sphr2k/aiostreams/tree/codex/dedicated-admin-sidecar).

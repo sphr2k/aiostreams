@@ -1,0 +1,14 @@
+*
+!overlays/aiostreams/package.json
+!overlays/aiostreams/package-lock.json
+!overlays/aiostreams/overlays.mjs
+!overlays/aiostreams/start-runtime.mjs
+!overlays/aiostreams/runtime.yaml
+!overlays/aiostreams/admin.yaml
+!services/aiostreams-admin/package.json
+!services/aiostreams-admin/package-lock.json
+!services/aiostreams-admin/server.mjs
+!services/aiotv/package.json
+!services/aiotv/package-lock.json
+!services/aiotv/server.mjs
+!services/aiotv/epg-refresh.mjs
