@@ -30,6 +30,7 @@ jobs:
           npm --prefix addons/trakt-watch-state test
           node --test overlays/aiostreams/overlays.test.mjs
           node --test services/aiostreams-admin/*.test.mjs
+          node --test services/aiotv/*.test.mjs
       - name: Build and verify runtime candidates
         shell: bash
         run: |

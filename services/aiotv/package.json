@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "node-api-dotnet": "0.9.44",
     "sax": "1.6.1"
   }
 }

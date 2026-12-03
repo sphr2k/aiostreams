@@ -12,3 +12,8 @@
 !services/aiotv/package-lock.json
 !services/aiotv/server.mjs
 !services/aiotv/epg-refresh.mjs
+!services/aiotv/mediathek.mjs
+!services/aiotv/mediathek-client.mjs
+!services/aiotv/dotnet/Aiotv.Mediathek.csproj
+!services/aiotv/dotnet/SearchBridge.cs
+!services/aiotv/dotnet/packages.lock.json

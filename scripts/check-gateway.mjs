@@ -106,6 +106,8 @@ try {
   const manifest = await (await fetch(addon + '/manifest.json')).json();
   assert.equal(manifest.id, 'de.janw.public-live-tv');
   assert.equal(manifest.catalogs[0].name, 'ÖRR Live');
+  const mediathek = await (await fetch(addon + '/mediathek/manifest.json')).json();
+  assert.equal(mediathek.id, 'de.janw.aiotv-mediathek');
   const date = new Date().toISOString().slice(0, 10);
   const guide = await fetch(addon + '/catalog/tv/publicde/date=' + date + '.json');
   assert.equal(guide.headers.get('access-control-allow-origin'), '*');
@@ -131,7 +133,7 @@ try {
     'console.log(require("node:fs").readFileSync("/proc/" + process.argv[1] + "/environ", "utf8").split("\\0").map(x => x.split("=")[0]).join(" "))',
     before.aiotv.pid);
   const guideEnvKeys = aiotvEnv.split(' ').filter(key => key && key !== 'UV_USE_IO_URING');
-  assert.deepEqual(guideEnvKeys.sort(), ['AIOTV_DATA_DIR', 'EPG_SOURCE_URL']);
+  assert.deepEqual(guideEnvKeys.sort(), ['AIOTV_DATA_DIR', 'DOTNET_ROOT', 'EPG_SOURCE_URL', 'LD_LIBRARY_PATH', 'SSL_CERT_FILE']);
 
   for (const [service, probe, expected] of [['admin', settings, 401], ['aiotv', addon + '/manifest.json', 200]]) {
     const previous = processes(aio);

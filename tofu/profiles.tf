@@ -3,6 +3,7 @@ locals {
     jan = {
       manage_stream_formatter = true
       newznab                 = true
+      aiotv_mediathek         = true
       cinemeta_prefix         = "e2de3b0"
       trakt                   = { list_ids = var.jan_trakt_list_ids }
       stream_preferences = {
@@ -80,6 +81,17 @@ resource "aiostreams_profile_preset" "trakt" {
   kind           = "trakt"
   tracker_origin = local.trakt_origin
   trakt_list_ids = each.value.list_ids
+
+  depends_on = [cloudflare_dns_record.stream]
+}
+
+resource "aiostreams_profile_preset" "aiotv_mediathek" {
+  for_each = { for name, profile in local.managed_profiles : name => profile if try(profile.aiotv_mediathek, false) }
+
+  base_url     = local.app_origin
+  profile      = each.key
+  kind         = "aiotv_mediathek"
+  manifest_url = "${local.trakt_origin}/addons/public-tv/mediathek/manifest.json"
 
   depends_on = [cloudflare_dns_record.stream]
 }

@@ -34,6 +34,7 @@ type presetState struct {
 	Kind          types.String `tfsdk:"kind"`
 	TraktListIDs  types.List   `tfsdk:"trakt_list_ids"`
 	TrackerOrigin types.String `tfsdk:"tracker_origin"`
+	ManifestURL   types.String `tfsdk:"manifest_url"`
 	Status        types.String `tfsdk:"status"`
 	Revision      types.String `tfsdk:"desired_revision"`
 }
@@ -65,9 +66,10 @@ func (profilePreset) Schema(_ context.Context, _ resource.SchemaRequest, resp *r
 		"status":           schema.StringAttribute{Computed: true},
 		"base_url":         schema.StringAttribute{Required: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}},
 		"profile":          schema.StringAttribute{Required: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}},
-		"kind":             schema.StringAttribute{Required: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}, Description: "newznab or trakt"},
+		"kind":             schema.StringAttribute{Required: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}, Description: "newznab, trakt or aiotv_mediathek"},
 		"trakt_list_ids":   schema.ListAttribute{Optional: true, ElementType: types.Int64Type, Description: "Own Trakt list IDs to expose. Omit for all lists or use an empty list to turn catalogs off."},
 		"tracker_origin":   schema.StringAttribute{Optional: true},
+		"manifest_url":     schema.StringAttribute{Optional: true, Description: "HTTPS manifest URL for the AIOTV Mediathek preset."},
 	}}
 }
 
@@ -135,8 +137,18 @@ func desired(state presetState) (presetConfig, error) {
 		return presetConfig{"trakt-watch-state", "custom", object{
 			"name": "Trakt Watch State", "manifestUrl": manifest.String(), "resources": resources,
 		}, nil}, nil
+	case "aiotv_mediathek":
+		manifest, err := url.Parse(state.ManifestURL.ValueString())
+		if err != nil || manifest.Scheme != "https" || manifest.Hostname() == "" || manifest.User != nil ||
+			manifest.Fragment != "" || !strings.HasSuffix(manifest.Path, "/manifest.json") {
+			return presetConfig{}, fmt.Errorf("expected an HTTPS Mediathek manifest URL without credentials or fragment")
+		}
+		return presetConfig{"aiotv-mediathek", "custom", object{
+			"name": "ÖRR Mediatheken", "manifestUrl": manifest.String(), "resultPassthrough": true,
+			"formatPassthrough": true, "resources": []any{"catalog", "meta", "stream", "subtitles"},
+		}, nil}, nil
 	default:
-		return presetConfig{}, fmt.Errorf("preset kind must be newznab or trakt")
+		return presetConfig{}, fmt.Errorf("preset kind must be newznab, trakt or aiotv_mediathek")
 	}
 }
 
@@ -297,6 +309,8 @@ func reconcile(ctx context.Context, state presetState, operation string) (bool, 
 			want.id = "imported-newznab"
 		case "trakt":
 			want.id = "trakt-watch-state"
+		case "aiotv_mediathek":
+			want.id = "aiotv-mediathek"
 		default:
 			return false, fmt.Errorf("unknown preset kind")
 		}

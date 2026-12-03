@@ -97,6 +97,13 @@ refreshes its XMLTV guide at startup and every six hours and serves the most
 recent validated snapshot from `/app/data/aiotv`. The channels stream directly
 from the broadcasters.
 
+The same AIOTV process provides the `ÖRR Mediatheken` library. Its searchable
+catalog uses the upstream `MediathekView.Api.dll` with `node-api-dotnet`. The
+image build pins the GitHub release ZIP and corresponding source by SHA-256.
+AIOTV remembers discovered programmes on its existing volume so their stream
+links can be resolved across a process restart. OpenTofu enables the library
+per profile.
+
 FluxOS also checks tags automatically, every six hours by default. FluxOS
 v8.25.0 documents the route in its
 [router](https://github.com/RunOnFlux/flux/blob/v8.25.0/ZelBack/src/routes.js#L1083-L1087)

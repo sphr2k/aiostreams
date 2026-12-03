@@ -33,6 +33,30 @@ func TestNewznabReconcilePreservesProfile(t *testing.T) {
 	}
 }
 
+func TestAIOTVMediathekPreset(t *testing.T) {
+	const manifest = "https://tv.example/addons/public-tv/mediathek/manifest.json"
+	state := presetState{
+		Kind: types.StringValue("aiotv_mediathek"), ManifestURL: types.StringValue(manifest),
+	}
+	preset, err := desired(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	liveTV := object{"instanceId": "public-tv", "enabled": true, "type": "custom"}
+	config := object{"presets": []any{liveTV}}
+	preset.update(config)
+	if !preset.matches(config) {
+		t.Fatal("configured preset does not match the desired Mediathek")
+	}
+	if _, index := find(config["presets"], "instanceId", "public-tv"); index != 0 {
+		t.Fatal("the Live TV preset must survive")
+	}
+	state.ManifestURL = types.StringValue("https://user:password@tv.example/manifest.json")
+	if _, err := desired(state); err == nil {
+		t.Fatal("a manifest with embedded credentials must be rejected")
+	}
+}
+
 func TestDeleteUsesConditionalProfileUpdateWithoutIndexerCredentials(t *testing.T) {
 	t.Setenv("NEWZNAB_CONFIG_JSON", "")
 	t.Setenv("AIOSTREAMS_AUTH", "")
