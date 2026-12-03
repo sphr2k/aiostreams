@@ -27,7 +27,8 @@ const manifest = {
   }],
 };
 const catalogPath = /^\/mediathek\/catalog\/movie\/publicde-mediathek(?:\/([^/]+))?\.json$/;
-const itemPath = /^\/mediathek\/(meta|stream|subtitles)\/movie\/(publicmv-[A-Za-z0-9_-]{27})\.json$/;
+const itemPath = /^\/mediathek\/(meta|stream)\/movie\/(publicmv-[A-Za-z0-9_-]{27})\.json$/;
+const subtitlePath = /^\/mediathek\/(subtitles)\/movie\/(publicmv-[A-Za-z0-9_-]{27})(?:\/[^/]+)?\.json$/;
 const variantTag = /\s*[([]\s*(Audiodeskription|Hörfassung|AD|Gebärdensprache|DGS|GS|Klare Sprache)\s*[)\]]/gi;
 
 function httpsUrl(value) {
@@ -160,20 +161,20 @@ export function createMediathek(directory, search = searchMediathek) {
       return { metas: [...state.ids].slice(skip, skip + pageSize).map(read).filter(Boolean).map(preview) };
     }
 
-    const match = itemPath.exec(path);
+    const match = itemPath.exec(path) ?? subtitlePath.exec(path);
     if (!match) return;
     const [, resource, id] = match;
     const item = read(id);
     if (resource === 'meta') return item ? { meta: preview(item) } : undefined;
-    if (resource === 'subtitles') {
-      return { subtitles: (item?.subtitles ?? []).map((subtitle, index) => ({ id: `${id}-${index}`, ...subtitle })) };
-    }
+    const subtitles = (item?.subtitles ?? []).map((subtitle, index) => ({ id: `${id}-${index}`, ...subtitle }));
+    if (resource === 'subtitles') return { subtitles };
     return {
       streams: (item?.videos ?? []).sort((a, b) => a.tags.length - b.tags.length || b.quality - a.quality)
         .map(({ url, tags, label }) => ({
           name: [item.channel, label].filter(Boolean).join(' · '),
           description: tags.join(' · ') || item.name,
           url,
+          ...(subtitles.length ? { subtitles } : {}),
           behaviorHints: { notWebReady: !new URL(url).pathname.toLowerCase().endsWith('.mp4') },
         })),
     };

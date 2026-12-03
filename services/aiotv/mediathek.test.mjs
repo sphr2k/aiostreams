@@ -41,5 +41,11 @@ test('filters by broadcaster, combines variants and remembers playback IDs acros
   const { streams } = await get('stream');
   assert.deepEqual(streams.map(stream => stream.url), [episode.videos[0].url, 'https://media.example/ad.mp4']);
   assert.equal(streams[1].description, 'Audiodeskription');
-  assert.equal((await get('subtitles')).subtitles[0].url, episode.subtitles[0].url);
+  const { subtitles } = await get('subtitles');
+  assert.equal(subtitles[0].url, episode.subtitles[0].url);
+  assert.deepEqual(streams.map(stream => stream.subtitles), [subtitles, subtitles]);
+  assert.deepEqual(
+    await restarted(`/mediathek/subtitles/movie/${meta.id}/filename=tatort.mp4&videoSize=42.json`),
+    { subtitles },
+  );
 });
