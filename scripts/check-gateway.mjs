@@ -120,8 +120,8 @@ try {
   const { metas } = await (await fetch(addon + '/catalog/tv/publicde.json')).json();
   assert.deepEqual(metas.map(meta => meta.id), metasDetailed.map(meta => meta.id));
   assert.deepEqual(
-    metas.filter(meta => /^publicde-(mdr|ndr|rbb|swr|wdr)-/.test(meta.id)).map(meta => meta.name),
-    ['MDR Sachsen', 'NDR Hamburg', 'rbb Berlin', 'SWR Baden-Württemberg', 'WDR Bonn'],
+    metas.filter(meta => /^publicde-(br|mdr|ndr|rbb|swr|wdr)-/.test(meta.id)).map(meta => meta.name),
+    ['BR Süd', 'MDR Sachsen', 'NDR Hamburg', 'rbb Berlin', 'SWR Baden-Württemberg', 'WDR Bonn'],
   );
   assert.equal(new Set(metas.map(meta => meta.id)).size, metas.length);
   assert.equal(new Set(metas.map(meta => meta.channelNumber)).size, metas.length);

@@ -24,7 +24,6 @@ const channels = new Map([
   ['ARDalpha.de@HD', 'ard-alpha', 'ARD alpha', 11, 'https://mcdn.br.de/br/fs/ard_alpha/hls/de/master.m3u8'],
   ['DW.de@English', 'dw', 'DW English', 12, 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/master.m3u8'],
   ['BRFernsehen.de@Sud', 'br-sued', 'BR Süd', 20, 'https://mcdn.br.de/br/fs/bfs_sued/hls/de/master.m3u8'],
-  ['BRFernsehen.de@Nord', 'br-nord', 'BR Nord', 21, 'https://mcdn.br.de/br/fs/bfs_nord/hls/de/master.m3u8'],
   ['hrfernsehen.de@SD', 'hr', 'hr-fernsehen', 22, 'https://hrhls.akamaized.net/hls/live/2024525/hrhls/index.m3u8'],
   ['MDRFernsehen.de@Sachsen', 'mdr-sachsen', 'MDR Sachsen', 23, 'https://mdrtvsnhls.akamaized.net/hls/live/2016928/mdrtvsn/index.m3u8'],
   ['NDRFernsehen.de@Hamburg', 'ndr-hamburg', 'NDR Hamburg', 26, 'https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_hh/master.m3u8'],
